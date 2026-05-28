@@ -55,7 +55,7 @@ shopify-liquid-generator/
 
 Sub-tasks:
 - [ ] Create `/backend` directory with all sub-folders
-- [ ] Create `/frontend` with Next.js or Vite scaffold
+- [ ] Create `/frontend` with Vite + React scaffold
 - [ ] Create `/alembic` directory
 - [ ] Add `.gitignore` (ignore `.env`, `__pycache__`, `node_modules`, `*.zip`)
 - [ ] Add `.env.example` with all required variable names (values left blank)
@@ -88,17 +88,31 @@ Sub-tasks:
 ---
 
 ### S-03 · Frontend Environment Setup
-**What it is:** Initialize the React/TypeScript frontend project.
-**Why it matters:** The frontend is the user-facing IDE. It must be initialized with TypeScript (for type safety), Tailwind CSS (for styling), and Next.js (for routing).
-**Done when:** `npm run dev` starts the dev server at `http://localhost:3000` with a placeholder page.
+**What it is:** Initialize the React + TypeScript frontend project using Vite as the build tool and Tailwind CSS for styling.
+**Why it matters:** The frontend is a pure client-side single-page application — there is no server-side rendering needed, so Vite is used instead of Next.js. Vite starts instantly, reloads fast on every file save, and has zero config overhead. Tailwind CSS provides utility classes that make building the IDE layout fast and consistent without writing any custom CSS files.
+**Done when:** `npm run dev` starts the Vite dev server at `http://localhost:5173` with no console errors, and a Tailwind-styled element renders correctly.
 
 Sub-tasks:
-- [ ] Initialize Next.js project with TypeScript: `npx create-next-app@latest --typescript`
+- [ ] Scaffold the project with Vite + React + TypeScript:
+  ```bash
+  npm create vite@latest frontend -- --template react-ts
+  cd frontend && npm install
+  ```
+- [ ] Install and configure Tailwind CSS:
+  ```bash
+  npm install -D tailwindcss postcss autoprefixer
+  npx tailwindcss init -p
+  ```
+  - In `tailwind.config.js` set `content: ["./index.html", "./src/**/*.{ts,tsx}"]`
+  - Add `@tailwind base; @tailwind components; @tailwind utilities;` to the top of `src/index.css`
 - [ ] Install Monaco Editor: `npm install @monaco-editor/react`
 - [ ] Install LiquidJS for live preview: `npm install liquidjs`
-- [ ] Install UI utility library if needed (e.g. Tailwind CSS)
-- [ ] Create `tsconfig.json` with strict mode enabled
-- [ ] Set up environment variable for `NEXT_PUBLIC_API_BASE_URL`
+- [ ] Install resizable panel library: `npm install react-resizable-panels`
+- [ ] Confirm Tailwind works: add `className="bg-blue-500 text-white p-4"` to `App.tsx` and verify it renders styled in browser
+- [ ] Confirm TypeScript strict mode is on in `tsconfig.json` (Vite includes this by default — just verify `"strict": true` is present)
+- [ ] Set up environment variables in a `.env` file at the frontend root:
+  - Vite exposes only variables prefixed with `VITE_` to the browser — use `VITE_API_BASE_URL` and `VITE_WS_BASE_URL`
+  - Access them in code as `import.meta.env.VITE_API_BASE_URL` (NOT `process.env` — that's Node.js/Next.js syntax)
 
 ---
 
@@ -124,8 +138,8 @@ CORS_ORIGINS=                # e.g. http://localhost:3000
 ENABLE_COST_TRACKING=true
 MAX_COST_PER_JOB_USD=2.00
 COST_ALERT_THRESHOLD_USD=10.00
-NEXT_PUBLIC_API_BASE_URL=    # e.g. http://localhost:8000
-NEXT_PUBLIC_WS_BASE_URL=     # e.g. ws://localhost:8000
+VITE_API_BASE_URL=           # e.g. http://localhost:8000
+VITE_WS_BASE_URL=            # e.g. ws://localhost:8000
 ```
 
 Sub-tasks:
@@ -550,7 +564,7 @@ Sub-tasks:
 
 ## 🎨 F — Frontend Tasks
 
-The frontend is a React/TypeScript single-page application styled like VS Code.
+The frontend is a React + TypeScript single-page application built with Vite and styled with Tailwind CSS, laid out like VS Code.
 
 ---
 
@@ -560,7 +574,7 @@ The frontend is a React/TypeScript single-page application styled like VS Code.
 **Done when:** The page loads with three visible panels — left (chat), center (editor), right (preview) — and they fill the screen height without overflowing.
 
 Sub-tasks:
-- [ ] Create `src/app/page.tsx` as the root page
+- [ ] Create `src/App.tsx` as the root component (Vite entry point — already created by scaffold, just replace its contents)
 - [ ] Build a flex-row layout with three panels
 - [ ] Make panels resizable using a drag handle (or use a library like `react-resizable-panels`)
 - [ ] Ensure the layout fills 100% of the viewport height
@@ -734,7 +748,7 @@ Sub-tasks:
   - `uploadZip(jobId: string, zipFile: File) -> Promise<SaveResponse>`
   - `getJobCost(jobId: string) -> Promise<CostBreakdown>`
   - `deleteJob(jobId: string) -> Promise<void>`
-- [ ] Use `NEXT_PUBLIC_API_BASE_URL` as the base URL
+- [ ] Use `import.meta.env.VITE_API_BASE_URL` as the base URL (this is how Vite exposes env variables to the browser — never use `process.env` in Vite)
 - [ ] Add global error handling that extracts the error message from `{ "error": "...", "detail": "..." }` responses
 
 ---
