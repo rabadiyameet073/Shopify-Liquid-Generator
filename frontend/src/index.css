@@ -1,0 +1,21 @@
+/*
+ * Global styles + Tailwind CSS imports.
+ *
+ * Layout requirements:
+ *   - 100vh full viewport height
+ *   - VS Code–style dark theme
+ *   - 3-panel resizable layout
+ *   - Agent chat bubble styles
+ *   - File explorer tree styles
+ *   - Preview iframe container
+ */
+
+@import "tailwindcss";
+
+/* TODO: Add global reset styles */
+/* TODO: Add VS Code dark theme variables */
+/* TODO: Add panel layout styles */
+/* TODO: Add chat bubble styles */
+/* TODO: Add file explorer styles */
+/* TODO: Add preview pane styles */
+/* TODO: Add cost badge/ticker styles */

@@ -1,0 +1,278 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+.tab-btn{padding:8px 16px;cursor:pointer;background:transparent;border:none;border-bottom:2px solid transparent;color:var(--color-text-secondary);font-weight:400;font-size:13px;display:inline-flex;align-items:center;gap:6px;transition:color .15s}
+.tab-btn.active{border-bottom:2px solid var(--color-text-primary);color:var(--color-text-primary);font-weight:500}
+.phase-btn{padding:5px 11px;cursor:pointer;background:var(--color-background-secondary);color:var(--color-text-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);font-size:12px;font-weight:400;display:inline-flex;align-items:center;gap:5px;transition:all .15s}
+.phase-btn.active{background:var(--color-text-primary);color:var(--color-background-primary);border-color:var(--color-text-primary)}
+.task-card{border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);background:var(--color-background-primary);margin-bottom:7px;transition:opacity .2s}
+.task-card.done{opacity:0.55}
+.task-header{padding:11px 14px;cursor:pointer;user-select:none}
+.task-body{border-top:0.5px solid var(--color-border-tertiary);padding:10px 14px 12px}
+.tid{font-size:11px;font-family:var(--font-mono);color:var(--color-text-secondary);background:var(--color-background-tertiary);padding:1px 5px;border-radius:3px;border:0.5px solid var(--color-border-tertiary)}
+.cat-badge{font-size:10px;font-weight:500;padding:2px 6px;border-radius:3px;font-family:var(--font-mono)}
+.feat-card{border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);background:var(--color-background-primary);padding:14px 15px}
+.feat-icon{width:30px;height:30px;border-radius:7px;background:var(--color-background-secondary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sub-row{display:flex;align-items:flex-start;gap:8px;padding:3px 0}
+.stat-card{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:10px 14px;flex:1;min-width:0}
+input[type=checkbox]{cursor:pointer;accent-color:#3B6D11;flex-shrink:0}
+.prog-bar{height:4px;background:var(--color-border-tertiary);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;background:#3B6D11;border-radius:2px;transition:width .4s ease}
+</style>
+<h2 class="sr-only">Shopify Liquid Generator v2.0 — interactive project tracker with 45 tasks across 6 phases and 15 features</h2>
+
+<div style="padding:1rem 0" id="root"></div>
+
+<script>
+const CAT={
+  S:{label:"Setup",c:"#444441",bg:"#F1EFE8"},
+  F:{label:"Frontend",c:"#0C447C",bg:"#E6F1FB"},
+  B:{label:"Backend",c:"#27500A",bg:"#EAF3DE"},
+  DB:{label:"Database",c:"#712B13",bg:"#FAECE7"},
+  RAG:{label:"AI/RAG",c:"#3C3489",bg:"#EEEDFE"},
+  ST:{label:"Storage",c:"#633806",bg:"#FAEEDA"},
+  WS:{label:"WebSocket",c:"#72243E",bg:"#FBEAF0"},
+  TEST:{label:"Testing",c:"#085041",bg:"#E1F5EE"}
+};
+const PM=[
+  {id:1,name:"Foundation",desc:"Core scaffolding — nothing else works without these"},
+  {id:2,name:"Backend services",desc:"AI clients, cost calculator, storage, vector DB"},
+  {id:3,name:"Backend routes",desc:"API endpoints, WebSocket, pipeline orchestration"},
+  {id:4,name:"Frontend core",desc:"Types, hooks, IDE layout, agent state machine"},
+  {id:5,name:"Frontend components",desc:"Chat, editor, preview, cost UI, file management"},
+  {id:6,name:"Testing & polish",desc:"Unit tests, integration tests, R2 compatibility"}
+];
+const TASKS=[
+  {id:"S-01",ph:1,cat:"S",title:"Initialize repository structure",desc:"Create base folder structure: /backend, /frontend, /alembic. Enforces separation of concerns.",subs:["Create /backend with routes/, services/, models/, prompts/, tests/","Create /frontend with Vite + React scaffold","Create /alembic/versions/ directory","Add .gitignore (ignore .env, __pycache__, node_modules, *.zip)","Add .env.example with all variable names (values blank)","Add top-level README.md"]},
+  {id:"S-02",ph:1,cat:"S",title:"Backend Python environment setup",desc:"Python virtual environment and requirements.txt with pinned versions. Prevents 'works on my machine' issues.",subs:["Create requirements.txt with: fastapi, uvicorn, sqlalchemy, alembic, psycopg2-binary","Add: openai, anthropic, pinecone-client, boto3, python-multipart, python-dotenv, httpx","Create Python virtual environment (python -m venv venv)","Document activation steps in README"]},
+  {id:"S-03",ph:1,cat:"S",title:"Frontend environment setup",desc:"React + TypeScript via Vite + Tailwind CSS. No SSR needed — Vite for instant HMR.",subs:["Scaffold: npm create vite@latest frontend -- --template react-ts","Install and configure Tailwind CSS with postcss and autoprefixer","Install @monaco-editor/react for the code editor","Install liquidjs for live preview rendering","Install react-resizable-panels for the 3-panel layout","Verify Tailwind renders and TypeScript strict mode is on","Set up VITE_API_BASE_URL and VITE_WS_BASE_URL in .env"]},
+  {id:"S-04",ph:1,cat:"S",title:"Environment variables configuration",desc:"All API keys, DB URLs, storage config in .env. Keeps secrets out of codebase.",subs:["Create backend/config.py loading all vars from .env via python-dotenv","Add validation: raise clear errors if required vars are missing","Create .env.example with placeholder values and inline comments for all 16 variables"]},
+  {id:"S-05",ph:1,cat:"S",title:"FastAPI application entry point",desc:"Create backend/main.py — root of the backend. Configures CORS, registers routes, starts WebSocket server.",subs:["Create main.py with FastAPI instance","Add CORS middleware using CORS_ORIGINS from config","Import and register all route modules (generate, jobs, upload, save_to_model, cost, ws)","Add GET /health endpoint returning { status: ok }"]},
+  {id:"DB-01",ph:1,cat:"DB",title:"PostgreSQL database setup",desc:"Create PostgreSQL instance. Backend cannot save anything without a live database.",subs:["Install PostgreSQL locally OR set up cloud instance (Supabase, Railway, or AWS RDS)","Create database named liquid_gen","Create database user with read/write permissions","Test connection: psql postgresql://user:pass@localhost:5432/liquid_gen"]},
+  {id:"DB-02",ph:1,cat:"DB",title:"SQLAlchemy ORM setup",desc:"Create backend/db.py — manages database connection and session factory for all services.",subs:["Create db.py with SQLAlchemy engine using DATABASE_URL","Create SessionLocal factory","Create get_session dependency function (used by FastAPI route handlers)","Create Base class that all database models inherit from"]},
+  {id:"DB-03",ph:1,cat:"DB",title:"jobs table — model & migration",desc:"Define jobs table in Python + Alembic migration. Central record linking all files, costs, and metadata.",subs:["Create backend/models/job.py with Job model: job_id (UUID PK), tags (ARRAY), description, user_prompt, image_description, section_image_provided, status (ENUM), total_cost_usd, total_tokens, system_prompt_version, created_at, updated_at","Create Alembic migration: alembic revision --autogenerate -m create_jobs_table","Review and apply: alembic upgrade head"]},
+  {id:"DB-04",ph:1,cat:"DB",title:"cost_logs table — model & migration",desc:"Every single AI API call gets one row here immediately after completion.",subs:["Create backend/models/cost_log.py with CostLog model: log_id (UUID PK), job_id (FK → jobs), step (ENUM), model (VARCHAR), input_tokens, output_tokens, cost_usd, recorded_at","Create migration: alembic revision --autogenerate -m add_cost_log_table","Apply migration: alembic upgrade head"]},
+  {id:"DB-05",ph:1,cat:"DB",title:"Pydantic request/response schemas",desc:"Create backend/models/schemas.py. Pydantic validates incoming data automatically before any code runs.",subs:["Create GenerateRequest schema (job_id, prompt, file info)","Create JobResponse schema (all job fields)","Create CostLogResponse schema","Create SaveToModelRequest schema (job_id + dict of filename → content)","Create SaveToModelResponse schema (status + improvement summary)"]},
+  {id:"B-01",ph:2,cat:"B",title:"Cost calculator service",desc:"Single source of truth for AI pricing. One file = one update when rates change.",subs:["Create PRICING dict: gpt-4o ($0.0025/$0.010 per 1k tokens), claude-sonnet-4 ($0.003/$0.015), text-embedding-3-small ($0.00002)","Create calculate_cost(model, input_tokens, output_tokens=0) -> float","Write unit tests with known input/output combinations"]},
+  {id:"ST-01",ph:2,cat:"ST",title:"S3 storage service",desc:"backend/services/storage_service.py — all S3/R2 upload and download operations.",subs:["Initialize boto3 S3 client with credentials from config","Create: upload_file, download_file, delete_file, file_exists async wrappers","Create helpers: upload_component_image, upload_model_zip, upload_user_zip, download_model_zip, download_user_zip","Enforce model ZIP immutability: throw error if model_zip already exists in S3"]},
+  {id:"RAG-01",ph:2,cat:"RAG",title:"OpenAI API client setup",desc:"Configure OpenAI client for GPT-4o Vision (image analysis) and text-embedding-3-small.",subs:["Import openai and initialize with OPENAI_API_KEY","Verify GPT-4o Vision access (send a test image)","Verify embedding access (embed a test string)"]},
+  {id:"RAG-02",ph:2,cat:"RAG",title:"Anthropic (Claude) API client setup",desc:"Configure Anthropic client for code generation using claude-sonnet-4-20250514.",subs:["Import anthropic and initialize with ANTHROPIC_API_KEY","Send a test message and verify response","Confirm token count fields are available in response"]},
+  {id:"RAG-03",ph:2,cat:"RAG",title:"Pinecone vector database setup",desc:"Initialize Pinecone index. Index config (dimensions, metric) cannot be changed after creation.",subs:["Initialize Pinecone client with PINECONE_API_KEY and PINECONE_ENV","Check/create liquid-improvements index: dimension=1536, metric=cosine","Test upsert: store one dummy vector and verify retrieval"]},
+  {id:"B-02",ph:2,cat:"B",title:"Image description service (GPT-4o Vision)",desc:"Step 1 of pipeline. Image quality of description directly impacts final code quality.",subs:["Create async describe_image(component_image, section_image=None) -> str","Convert image bytes to base64 for OpenAI API","Build prompt: ask GPT-4o for div hierarchy, colors, typography, spacing, responsive hints","Handle single-image and two-image cases separately","Return (description_text, input_tokens, output_tokens) tuple","Write unit test with mock image and mock OpenAI response"]},
+  {id:"RAG-04",ph:2,cat:"RAG",title:"Vector service — embed and store",desc:"embed_and_store() converts diff text into a 1536-dimension vector and stores in Pinecone.",subs:["Create async embed_text(text: str) -> list[float] using text-embedding-3-small","Create async embed_and_store(diff_text, job_id, tags, improvement_notes) with Pinecone upsert","Write unit test with mocked OpenAI and Pinecone responses"]},
+  {id:"RAG-05",ph:2,cat:"RAG",title:"Vector service — fetch context",desc:"Query Pinecone for top-3 similar past improvements to inject into Claude's prompt.",subs:["Create async fetch_context(text, tags) -> (str, int) with top_k=3 and optional tag filter","Format results as plain English: 'Past correction: Changed height to min-height'","Handle empty results case (return empty string)","Write unit test with mock Pinecone responses"]},
+  {id:"B-03",ph:2,cat:"B",title:"Code generation service (Claude)",desc:"The core of the product. Claude writes all Liquid, CSS, JS, and schema files.",subs:["Load system prompt from prompts/shopify-liquid-master-prompt-v1_4.md at startup","Build full user message: image desc + section desc + user prompt + vector context","Call Anthropic API: model=claude-sonnet-4-20250514, max_tokens=4096","Parse response to extract individual files (.liquid, .css, .js, .json)","Return (files_dict, input_tokens, output_tokens) tuple","Handle optional JS file (not all sections need JavaScript)","Write unit test with mocked Anthropic response"]},
+  {id:"B-04",ph:2,cat:"B",title:"ZIP handler service",desc:"Create and extract ZIPs maintaining Shopify folder structure (sections/, assets/, schema/, meta/).",subs:["Create create_zip(files: dict[str, str]) -> bytes using Python zipfile module","Create extract_zip(zip_bytes: bytes) -> dict[str, str]","Maintain Shopify folder structure in all ZIP operations","Write unit tests: create a ZIP then extract and verify contents match"]},
+  {id:"B-05",ph:2,cat:"B",title:"Diff service",desc:"Compute differences between model output and user-edited files. This is the AI's training signal.",subs:["Create compute_diff(original, edited) -> (str, str) using Python difflib","Generate unified diff format (---/+++ format) for readability","Generate plain-English improvement summary (e.g. '3 CSS values changed: height → min-height')","Handle added files (in edited but not in original)","Handle deleted files (in original but not in edited)","Write unit tests with known before/after file contents"]},
+  {id:"B-06",ph:2,cat:"B",title:"Preview context service",desc:"Generate mock Shopify section.settings data from schema.json for live preview.",subs:["Parse schema.json string into Python dict","Map setting types to mock values: text, richtext, image_picker, color, range, checkbox, select, url","Return { settings: { heading: 'Sample heading text', ... } }","Write unit tests with a sample schema"]},
+  {id:"RAG-06",ph:2,cat:"RAG",title:"System prompt file management",desc:"Load and version the Shopify Liquid engineering rules. Loaded at startup, stored in memory.",subs:["On startup, read prompts/shopify-liquid-master-prompt-{SYSTEM_PROMPT_VERSION}.md","Store in memory (no disk read on every request)","Record system_prompt_version in jobs table on every generation","Write full Shopify Liquid engineering rules into the prompt file (Feature 14 rules)"]},
+  {id:"WS-01",ph:3,cat:"WS",title:"WebSocket connection manager",desc:"ConnectionManager class ensures each progress message goes to the correct browser connection.",subs:["Create ConnectionManager with active_connections: dict[str, WebSocket]","Implement connect(job_id, ws), disconnect(job_id), send_progress(job_id, data) methods","Create WS /ws/jobs/{job_id}/progress endpoint that upgrades connection","Handle disconnection gracefully when client closes browser tab"]},
+  {id:"B-07",ph:3,cat:"B",title:"Main generation pipeline (POST /generate)",desc:"Ties together all 5 pipeline steps. The most important endpoint in the entire backend.",subs:["Create POST /generate accepting: component_image (required), section_image (optional), user_prompt (required)","Step 0: Generate UUID, create job row with status=processing","Step 1: describe_image() → log cost to cost_logs","Step 2: vector_service.fetch_context() → log cost","Step 3: code_generation.generate_code() → log cost","Step 4: zip_handler.create_zip() packages all files","Step 5 (parallel): upload images + model ZIP to S3, update job to status=done","Send WebSocket notification after each step completes","On failure: set status=failed, return structured error response"]},
+  {id:"B-08",ph:3,cat:"B",title:"Save to model route",desc:"The feedback loop. POST /jobs/{id}/save-to-model processes user edits into Vector DB.",subs:["Accept { edited_files: { filename: content } } in request body","Fetch original model_zip bytes from S3 and extract","Compute diff via diff_service.compute_diff(original, edited)","Embed diff text via vector_service.embed_and_store()","Package edited files into user_zip via zip_handler","Upload user_zip to S3 (overwrite if exists)","Return { status: saved, improvement_summary: ... }"]},
+  {id:"B-09",ph:3,cat:"B",title:"Jobs routes (CRUD + download)",desc:"All job management: list, get, files, download ZIP (model and user), delete.",subs:["GET /jobs — query all rows, return list with cost badges","GET /jobs/{id} — return full job details","GET /jobs/{id}/files — return all file contents for editor","GET /jobs/{id}/download/model — stream model_zip as file download","GET /jobs/{id}/download/user — stream user_zip, return 404 if no user edits","DELETE /jobs/{id} — delete S3 files and DB rows, return { deleted: true }"]},
+  {id:"B-10",ph:3,cat:"B",title:"Cost routes",desc:"All cost reporting: all-time summary, per-job list, step-by-step breakdown.",subs:["GET /cost/summary — aggregate cost_logs by model, return totals per provider","GET /cost/jobs — join jobs and cost_logs, return per-job totals","GET /jobs/{id}/cost — return all cost_logs rows for a job plus computed totals"]},
+  {id:"B-11",ph:3,cat:"B",title:"External ZIP upload route",desc:"POST /jobs/{id}/upload — accepts user-edited ZIP from outside the app.",subs:["Accept multipart form with zip_file field","Validate it is a valid ZIP file","Extract contents with zip_handler.extract_zip()","Reuse same diff + embed flow as B-08","Store as user_zip in S3"]},
+  {id:"WS-02",ph:3,cat:"WS",title:"Pipeline WebSocket notifications",desc:"Send progress messages after each pipeline step so the frontend progress bar updates in real time.",subs:["After image_desc: send { step: image_desc, status: done, cost_so_far: X }","After vector_fetch: send { step: vector_fetch, status: done, cost_so_far: X }","Before code_gen: send { step: code_gen, status: in_progress, cost_so_far: X }","After code_gen: send { step: code_gen, status: done, cost_so_far: X }","After all steps: send { step: complete, files: {...}, total_cost: X }"]},
+  {id:"B-12",ph:3,cat:"B",title:"Engineering rule: thin routes",desc:"Code quality rule — routes call services only. No business logic inside route functions.",subs:["Audit all route files: only request parsing, service calls, response formatting allowed","Move any logic found in routes into appropriate service files","Routes must be testable without starting the full server"]},
+  {id:"F-14",ph:4,cat:"F",title:"TypeScript type definitions",desc:"src/types/index.ts — centralized shared interfaces. No any types anywhere in the codebase.",subs:["Define Job interface (all fields from jobs DB table)","Define CostLog and CostBreakdown interfaces","Define AgentState enum (all 7 states)","Define WSMessage interface (WebSocket message shape)","Define GeneratedFiles type alias (Record<string, string>)"]},
+  {id:"F-12",ph:4,cat:"F",title:"REST API client",desc:"src/lib/api.ts — every API call in one place with global error handling.",subs:["Create typed async functions: generateJob, getJobs, getJob, getJobFiles, saveToModel, uploadZip, getJobCost, deleteJob","Use import.meta.env.VITE_API_BASE_URL as base URL (never process.env in Vite)","Add global error handler extracting message from { error, detail } responses"]},
+  {id:"F-11",ph:4,cat:"F",title:"WebSocket hook",desc:"src/hooks/useWebSocket.ts — live generation progress with auto-reconnect.",subs:["Connect to ws://…/ws/jobs/{job_id}/progress when job_id is set","Parse incoming JSON messages, expose via messages: WSMessage[] state","Expose connectionStatus: connecting | open | closed | error","Close connection on unmount or job_id change","Implement reconnect with exponential backoff (1s → 2s → 4s)"]},
+  {id:"F-01",ph:4,cat:"F",title:"Main IDE layout (3-panel design)",desc:"Top-level page layout: left (chat), center (editor), right (preview) — all resizable.",subs:["Create src/App.tsx as root component (Vite entry point)","Build flex-row layout with three panels filling 100% viewport height","Make panels resizable via react-resizable-panels drag handles","Add top header bar: app title, job label, cost badge"]},
+  {id:"F-06",ph:4,cat:"F",title:"Agent state machine hook",desc:"src/hooks/useAgentState.ts — 7-state structured workflow managing the agent conversation.",subs:["Define AgentState enum: IDLE | WAITING_FOR_COMPONENT_IMAGE | WAITING_FOR_SECTION_IMAGE | WAITING_FOR_PROMPT | GENERATING | REVIEW_MODE | REGENERATING","Implement transition functions: handleComponentImageUploaded, handleSectionImageUploaded, handlePromptSubmitted, handleGenerationComplete, handleEditRequested","On each state transition, push appropriate agent message to conversation","Expose current state, transition functions, and conversation messages array"]},
+  {id:"F-02",ph:5,cat:"F",title:"Agent chat component",desc:"Left panel chat interface — speech bubbles, text input, agent vs user visual distinction.",subs:["Create src/components/AgentChat/AgentChat.tsx parent container","Create MessageBubble.tsx: agent (left-aligned, gray) vs user (right-aligned, blue), with timestamps","Create text input bar with send button at bottom","Auto-scroll to bottom when new messages appear","Disable input field while in GENERATING state"]},
+  {id:"F-03",ph:5,cat:"F",title:"Image upload zone component",desc:"Drag-and-drop upload area that appears in chat when agent requests screenshots.",subs:["Create src/components/AgentChat/ImageUploadZone.tsx","Support drag-and-drop with visual feedback on hover","Support click-to-browse (opens system file picker)","Accept only PNG, JPG, WEBP file types","Display thumbnail preview of selected image with file name and size","Call onFileSelected(file: File) callback when file is selected"]},
+  {id:"F-04",ph:5,cat:"F",title:"Generation progress bar component",desc:"Progress bar showing pipeline step and live cost during generation (WebSocket-driven).",subs:["Create src/components/AgentChat/ProgressBar.tsx","Props: { steps: Step[], currentStep: string, percentComplete: number }","Render filled/unfilled progress bar with smooth animation","Show current step name and status (✅ done, ⏳ in_progress)","Display live cost ticker below the bar"]},
+  {id:"F-05",ph:5,cat:"F",title:"Job history sidebar component",desc:"Collapsible panel listing all past jobs with status badges and cost.",subs:["Create src/components/AgentChat/JobHistory.tsx","Fetch job list from GET /jobs on page load","Render each job: label/tags, status indicator, cost badge","Make sidebar collapsible with toggle button","On job click: fetch job files and reload editor + preview"]},
+  {id:"F-07",ph:5,cat:"F",title:"Monaco code editor component",desc:"VS Code engine in browser with file tabs, syntax highlighting, and unsaved indicators.",subs:["Create CodeEditor.tsx integrating @monaco-editor/react","Accept { files, activeFile } as props; call onFileChange and onSave(Ctrl+S) callbacks","Create FileTab.tsx with unsaved dot indicator and close button","Map extensions to Monaco language IDs: .liquid → html, .css → css, .js → javascript, .json → json"]},
+  {id:"F-08",ph:5,cat:"F",title:"File explorer component",desc:"Tree view of generated files in center panel, organized by Shopify folder structure.",subs:["Create src/components/CodeEditor/FileExplorer.tsx","Group files by directory (parse slash in filenames like sections/hero.liquid)","Render each directory as collapsible section","Highlight currently active file","Call onFileClick(filename) when a file is clicked"]},
+  {id:"F-10",ph:5,cat:"F",title:"Mock Shopify context builder",desc:"Reads schema.json and generates mock section.settings values for LiquidJS preview rendering.",subs:["Create src/components/Preview/MockContextBuilder.ts","Parse schema.json content into JS object","Map setting types to mock values: text, richtext, image_picker, color, range, checkbox, select, url","Return { section: { settings: { key: mockValue } } } as LiquidJS context","Write unit tests with a sample schema JSON"]},
+  {id:"F-09",ph:5,cat:"F",title:"Live preview pane component",desc:"Right-panel sandboxed iframe rendering Liquid + CSS + JS with mock data on every save.",subs:["Create src/components/Preview/PreviewPane.tsx with sandbox='allow-scripts' iframe","Create ViewportSwitcher.tsx: Mobile 375px / Tablet 768px / Desktop 1280px buttons","On save: render .liquid via LiquidJS, wrap .css in <style>, .js in <script>, set as iframe.srcdoc","Add manual refresh button as fallback"]},
+  {id:"F-13",ph:5,cat:"F",title:"Cost tracking UI components",desc:"Live cost badge, real-time ticker during generation, expandable cost breakdown dashboard.",subs:["Create CostBadge.tsx — inline $X.XX display in top header","Create LiveCostTicker.tsx — updates on every WebSocket cost message","Create CostDashboard.tsx in right panel: job total, per-step breakdown table, all-time total from GET /cost/summary"]},
+  {id:"F-15",ph:5,cat:"F",title:"Job files state management hook",desc:"src/hooks/useJobFiles.ts — loads generated files into editor when job completes or is loaded from history.",subs:["Create src/hooks/useJobFiles.ts","Load files from WebSocket complete message OR from GET /jobs/{id}/files","Expose files: Record<string, string> and setFileContent(filename, content)","Track unsavedFiles: Set<string> — add on edit, remove on save","Expose saveToModel() that calls API with all current file contents"]},
+  {id:"TEST-01",ph:6,cat:"TEST",title:"Backend unit tests",desc:"All service functions tested without real API calls using mocks.",subs:["Test cost_calculator.calculate_cost() with known inputs","Test zip_handler.create_zip() and extract_zip() (pure Python, no mocks needed)","Test diff_service.compute_diff() with known before/after content","Test preview_context.generate_preview_context() with sample schema","Mock OpenAI, Anthropic, Pinecone for image_description, code_generation, vector_service tests"]},
+  {id:"TEST-02",ph:6,cat:"TEST",title:"Backend integration tests",desc:"Full pipeline testable end-to-end with real (test-sized) API calls.",subs:["Write test calling POST /generate with tiny test image and simple prompt","Verify response contains all expected file types (.liquid, .css, .json)","Verify job row was created in database","Verify cost logs were recorded in cost_logs table"]},
+  {id:"TEST-03",ph:6,cat:"TEST",title:"Frontend component tests",desc:"Key React components verified with unit tests for rendering and interaction.",subs:["Test MessageBubble.tsx renders agent vs user styles correctly","Test FileExplorer.tsx groups files by directory correctly","Test MockContextBuilder.ts generates correct mock values for each setting type","Test useAgentState hook transitions through all states correctly"]},
+  {id:"ST-02",ph:6,cat:"ST",title:"Cloudflare R2 compatibility",desc:"Storage service works with Cloudflare R2 as drop-in S3 replacement (no code changes required).",subs:["Configure boto3 with endpoint_url parameter pointing to R2 endpoint","Test upload and download with R2 credentials","Document R2 setup steps in README"]}
+];
+const FEATURES=[
+  {id:1,icon:"ti-layout-columns",title:"VS Code-style IDE layout",desc:"3-panel resizable interface — agent chat, code editor, live preview — all on one screen. No tab-switching.",tasks:["F-01"]},
+  {id:2,icon:"ti-robot",title:"AI agent conversation flow",desc:"Structured 7-state machine: IDLE → upload images → prompt → GENERATING → REVIEW. Eliminates guesswork.",tasks:["F-06","F-02"]},
+  {id:3,icon:"ti-git-branch",title:"Multi-step AI generation pipeline",desc:"5 steps: GPT-4o image analysis → Vector DB fetch → Claude code generation → ZIP packaging → S3 storage.",tasks:["B-07","B-02","B-03"]},
+  {id:4,icon:"ti-code",title:"Monaco code editor",desc:"VS Code engine in the browser. Syntax highlighting for .liquid, .css, .js, .json. Tabs, unsaved indicators.",tasks:["F-07","F-08"]},
+  {id:5,icon:"ti-eye",title:"Live preview system",desc:"Sandboxed iframe renders Liquid + CSS + JS using LiquidJS + mock Shopify data. Mobile/tablet/desktop switcher.",tasks:["F-09","F-10"]},
+  {id:6,icon:"ti-brain",title:"Save to model / feedback loop",desc:"User edits computed as a diff server-side, embedded in Vector DB. Each correction improves future generations.",tasks:["B-08","RAG-04","RAG-05"]},
+  {id:7,icon:"ti-currency-dollar",title:"Real-time cost & credit tracking",desc:"Live cost ticker per generation step. Per-job breakdown. All-time spending dashboard by AI provider.",tasks:["B-01","F-13","B-10"]},
+  {id:8,icon:"ti-history",title:"Job history & management",desc:"Full CRUD for jobs. Reload any past job. Download original model ZIP or user-edited ZIP.",tasks:["F-05","B-09","F-15"]},
+  {id:9,icon:"ti-refresh",title:"WebSocket real-time progress",desc:"Step-by-step status and live cost streamed from backend to browser during every generation.",tasks:["WS-01","WS-02","F-11","F-04"]},
+  {id:10,icon:"ti-cloud-upload",title:"File storage (S3 / Cloudflare R2)",desc:"S3-compatible blob storage for images and ZIPs. Model ZIP is immutable. User ZIP always overwrites.",tasks:["ST-01","ST-02"]},
+  {id:11,icon:"ti-database",title:"Vector database & RAG",desc:"Past corrections embedded in Pinecone. Similar past jobs retrieved and injected into Claude's prompt.",tasks:["RAG-03","RAG-04","RAG-05"]},
+  {id:12,icon:"ti-server",title:"PostgreSQL metadata & cost DB",desc:"Persistent storage for all job records, status, system_prompt_version, and granular cost logs.",tasks:["DB-01","DB-02","DB-03","DB-04"]},
+  {id:13,icon:"ti-file-zip",title:"External ZIP upload",desc:"Edit code outside the app, re-import as a ZIP. Diff computed server-side and embedded in Vector DB.",tasks:["B-11"]},
+  {id:14,icon:"ti-ruler",title:"Shopify Liquid engineering standards",desc:"Built-in rules enforced by Claude: no h1 in sections, no fixed heights, 8px grid, accessibility, CDN images.",tasks:["RAG-06"]},
+  {id:15,icon:"ti-api",title:"Full REST & WebSocket API",desc:"12 REST endpoints + 1 WebSocket — every UI feature is API-driven. Fully documented and typed.",tasks:["B-07","B-08","B-09","B-10","B-11","WS-01"]}
+];
+
+let state={tab:"board",phase:1,expanded:{},completed:{},loaded:false};
+
+async function loadStorage(){
+  try{const r=await window.storage.get("slg-v2-tracker");if(r)state.completed=JSON.parse(r.value);}catch{}
+  state.loaded=true;render();
+}
+
+async function toggleItem(id){
+  state.completed[id]=!state.completed[id];
+  window.storage.set("slg-v2-tracker",JSON.stringify(state.completed)).catch(()=>{});
+  render();
+}
+
+function toggleExpand(id){state.expanded[id]=!state.expanded[id];render();}
+function setTab(t){state.tab=t;render();}
+function setPhase(p){state.phase=p;render();}
+
+function pct(v,t){return t===0?0:Math.round((v/t)*100);}
+
+function catBadge(cat){
+  const s=CAT[cat];
+  return `<span class="cat-badge" style="background:${s.bg};color:${s.c}">${s.label}</span>`;
+}
+function tid(id){return `<span class="tid">${id}</span>`;}
+
+function progressRing(v,t,sz){
+  const p=t===0?0:v/t, r=(sz-6)/2, c=2*Math.PI*r, d=c*p;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" aria-hidden="true">
+    <circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="var(--color-border-tertiary)" stroke-width="3"/>
+    <circle cx="${sz/2}" cy="${sz/2}" r="${r}" fill="none" stroke="#3B6D11" stroke-width="3"
+      stroke-dasharray="${d} ${c-d}" stroke-linecap="round" transform="rotate(-90 ${sz/2} ${sz/2})"/>
+    <text x="${sz/2}" y="${sz/2+1}" text-anchor="middle" dominant-baseline="middle"
+      style="font-size:10px;font-weight:500;fill:var(--color-text-primary);font-family:var(--font-mono)">${Math.round(p*100)}%</text>
+  </svg>`;
+}
+
+function renderHeader(){
+  const total=TASKS.length, done=TASKS.filter(t=>state.completed[t.id]).length;
+  const catCounts={};
+  TASKS.forEach(t=>{if(!catCounts[t.cat])catCounts[t.cat]={t:0,d:0};catCounts[t.cat].t++;if(state.completed[t.id])catCounts[t.cat].d++;});
+  const statCards=Object.entries(catCounts).map(([k,v])=>`
+    <div class="stat-card">
+      <div style="font-size:11px;color:var(--color-text-secondary);margin-bottom:3px;font-family:var(--font-mono)">${CAT[k].label}</div>
+      <div style="display:flex;align-items:baseline;gap:4px">
+        <span style="font-size:18px;font-weight:500;font-family:var(--font-mono)">${v.d}</span>
+        <span style="font-size:11px;color:var(--color-text-secondary)">/${v.t}</span>
+      </div>
+    </div>`).join("");
+  return `
+    <div style="margin-bottom:1.25rem">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+        <div>
+          <h2 style="font-size:17px;font-weight:500;margin:0">Shopify Liquid Generator v2.0</h2>
+          <p style="font-size:12px;color:var(--color-text-secondary);margin-top:3px">${TASKS.length} tasks · ${FEATURES.length} features · 6 build phases</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="text-align:right">
+            <div style="font-size:20px;font-weight:500;font-family:var(--font-mono);line-height:1">${done}</div>
+            <div style="font-size:11px;color:var(--color-text-secondary)">of ${total} done</div>
+          </div>
+          ${progressRing(done,total,46)}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${statCards}</div>
+    </div>`;
+}
+
+function renderTabs(){
+  const tabs=[["board","ti-layout-list","Build board"],["features","ti-stack-2","Features (15)"]];
+  return `<div style="display:flex;border-bottom:0.5px solid var(--color-border-tertiary);margin-bottom:1.25rem">
+    ${tabs.map(([k,ic,lb])=>`<button class="tab-btn ${state.tab===k?"active":""}" onclick="setTab('${k}')"><i class="ti ${ic}" aria-hidden="true"></i>${lb}</button>`).join("")}
+  </div>`;
+}
+
+function renderBoard(){
+  const phaseBtns=PM.map(p=>{
+    const pt=TASKS.filter(t=>t.ph===p.id), pc=pt.filter(t=>state.completed[t.id]).length;
+    return `<button class="phase-btn ${state.phase===p.id?"active":""}" onclick="setPhase(${p.id})">
+      <span>Phase ${p.id}</span>
+      <span style="font-size:10px;font-family:var(--font-mono);background:${state.phase===p.id?"rgba(255,255,255,0.25)":"var(--color-background-tertiary)"};padding:1px 5px;border-radius:3px">${pc}/${pt.length}</span>
+    </button>`;
+  }).join("");
+
+  const curPhase=PM.find(p=>p.id===state.phase);
+  const pt=TASKS.filter(t=>t.ph===state.phase), pc=pt.filter(t=>state.completed[t.id]).length;
+  const phPct=pct(pc,pt.length);
+
+  const phaseHeader=`<div style="margin-bottom:10px;padding:12px 14px;background:var(--color-background-secondary);border-radius:var(--border-radius-lg);display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <p style="font-size:14px;font-weight:500;margin:0">Phase ${curPhase.id} — ${curPhase.name}</p>
+      <p style="font-size:12px;color:var(--color-text-secondary);margin-top:2px">${curPhase.desc}</p>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+      <div class="prog-bar" style="width:100px"><div class="prog-fill" style="width:${phPct}%"></div></div>
+      <span style="font-size:12px;font-family:var(--font-mono);color:var(--color-text-secondary)">${pc}/${pt.length}</span>
+    </div>
+  </div>`;
+
+  const taskCards=pt.map(task=>{
+    const done=state.completed[task.id], exp=state.expanded[task.id];
+    const subDone=task.subs.filter((_,i)=>state.completed[`${task.id}-s${i}`]).length;
+    const subItems=exp?task.subs.map((s,i)=>{
+      const sid=`${task.id}-s${i}`, sd=state.completed[sid];
+      return `<div class="sub-row">
+        <input type="checkbox" ${sd?"checked":""} onchange="toggleItem('${sid}')" style="margin-top:2px;width:13px;height:13px">
+        <span style="font-size:12px;color:${sd?"var(--color-text-secondary)":"var(--color-text-primary)"};text-decoration:${sd?"line-through":"none"};line-height:1.55">${s}</span>
+      </div>`;
+    }).join(""):"";
+
+    return `<div class="task-card ${done?"done":""}">
+      <div class="task-header" onclick="toggleExpand('${task.id}')">
+        <div style="display:flex;align-items:center;gap:7px">
+          <input type="checkbox" ${done?"checked":""} onclick="event.stopPropagation();toggleItem('${task.id}')" style="width:15px;height:15px">
+          ${tid(task.id)}
+          ${catBadge(task.cat)}
+          <span style="font-size:13px;font-weight:500;flex:1;color:${done?"var(--color-text-secondary)":"var(--color-text-primary)"};text-decoration:${done?"line-through":"none"};min-width:0">${task.title}</span>
+          <span style="font-size:11px;color:var(--color-text-secondary);font-family:var(--font-mono);flex-shrink:0">${subDone}/${task.subs.length}</span>
+          <i class="ti ti-chevron-${exp?"up":"down"}" style="font-size:13px;color:var(--color-text-secondary);flex-shrink:0" aria-hidden="true"></i>
+        </div>
+        ${!exp?`<p style="margin:6px 0 0 22px;font-size:12px;color:var(--color-text-secondary);line-height:1.5">${task.desc}</p>`:""}
+      </div>
+      ${exp?`<div class="task-body">
+        <p style="margin:0 0 10px;font-size:12px;color:var(--color-text-secondary);line-height:1.6">${task.desc}</p>
+        <p style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:0.6px;margin:0 0 6px">Subtasks — ${subDone} of ${task.subs.length} done</p>
+        ${subItems}
+      </div>`:""}
+    </div>`;
+  }).join("");
+
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${phaseBtns}</div>${phaseHeader}${taskCards}`;
+}
+
+function renderFeatures(){
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:9px">
+    ${FEATURES.map(f=>{
+      const taskTids=f.tasks.map(t=>tid(t)).join(" ");
+      return `<div class="feat-card">
+        <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:9px">
+          <div class="feat-icon"><i class="ti ${f.icon}" style="font-size:17px;color:var(--color-text-primary)" aria-hidden="true"></i></div>
+          <div style="min-width:0">
+            <span style="font-size:10px;font-family:var(--font-mono);color:var(--color-text-secondary)">Feature ${f.id}</span>
+            <p style="font-size:13px;font-weight:500;margin:0;line-height:1.3">${f.title}</p>
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--color-text-secondary);line-height:1.55;margin:0 0 9px">${f.desc}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${taskTids}</div>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+function render(){
+  const root=document.getElementById("root");
+  if(!state.loaded){root.innerHTML=`<div style="padding:2rem;text-align:center;font-size:13px;color:var(--color-text-secondary)"><i class="ti ti-loader" style="font-size:18px" aria-hidden="true"></i><p style="margin-top:8px">Loading project board…</p></div>`;return;}
+  root.innerHTML=`
+    ${renderHeader()}
+    ${renderTabs()}
+    ${state.tab==="board"?renderBoard():renderFeatures()}
+  `;
+}
+
+window.setTab=setTab;window.setPhase=setPhase;window.toggleExpand=toggleExpand;window.toggleItem=toggleItem;
+render();loadStorage();
+</script>
