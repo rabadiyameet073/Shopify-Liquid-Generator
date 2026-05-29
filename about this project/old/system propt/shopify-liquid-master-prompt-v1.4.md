@@ -27,6 +27,7 @@ Before writing a single line of code, memorize and obey these hard rules:
 | `color_scheme` | **NEVER add a `color_scheme` setting to any section schema. Ever.** Use hardcoded or design-matched colors only. |
 | `container_width` / Layout | **Do NOT add container_width or any Layout schema group by default.** Only add it if the user explicitly requests it in their extra instructions. |
 | Schema settings order | **Schema settings must be grouped component by component, matching the visual design top-to-bottom, left-to-right.** Each visual component gets its own `header` group. Spacing (padding top/bottom) always goes last. Never mix settings from different components into one group. |
+| Image sizing | **Optional / Conditional:** Only apply if the design contains a full-page background or section image. **If the user uploads both image types (or if both are present in the design), automatically sense this relationship.** Measure the width, height, and aspect ratio proportionally. Size the section to match — not too big, not too small. Never default to `100vh`. Always include a `section_height` range setting for hero/full-page image sections. |
 
 Violation of any of the above is a critical error. Re-check your output before submitting.
 
@@ -363,6 +364,230 @@ Whenever a screenshot contains one or more images, follow these rules strictly:
 - On mobile, the image container stacks above or below the content (as per design)
 - On mobile, `aspect-ratio` may change to match the mobile layout
 - Always define image behavior at every breakpoint
+
+---
+
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+# FULL-PAGE & SECTION IMAGE SIZING RULES — MANDATORY
+# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+### Optional / Conditional Application
+These sizing rules are only applied if the layout contains a full-page background image or a section-level image. If the design does not require or contain them, these guidelines and settings are optional and should not be forced.
+
+### Automatic Multi-Image Sensing
+If the user uploads both types of images (e.g. a full-page desktop mockup and a section detail, or a layout containing both a full-page background image AND a foreground section image), you MUST automatically sense this relationship, classify each image accordingly, and handle their respective sizing, width, and height rules automatically.
+
+### Step 1 — Classify the Image Type
+
+Analyze the screenshot and classify every image into one of these types:
+
+| Type | Description | Key Indicator |
+|------|-------------|---------------|
+| **Full-page image** | A background image that spans the entire viewport width and a large portion of the viewport height. Used for hero banners, full-bleed sections, and immersive backgrounds. | Image covers edge-to-edge horizontally (100vw). Text/content is overlaid **on top** of the image. |
+| **Section image** | An image contained within a section layout alongside text or other content. Does NOT span the full viewport. | Image sits **beside** or **within** content — NOT behind it. Has visible boundaries and does not bleed to screen edges. |
+| **Card image** | A small image inside a card or repeating block. | Image is part of a grid/list item with defined borders or container. |
+| **Decorative/icon image** | A small visual element — icon, badge, illustration. | Very small relative to section. Does not drive section sizing. |
+
+### Step 2 — Measure Proportional Dimensions from Screenshot
+
+For every full-page image and section image detected:
+
+1. **Measure the image area's width** as a proportion of the total screenshot width
+2. **Measure the image area's height** as a proportion of the total screenshot height
+3. **Calculate the aspect ratio** of the image area (width:height)
+4. **Convert proportions to real pixel values** based on the detected base width (e.g., 1440px for desktop)
+5. **Round all values to the nearest multiple of 8**
+
+**Example — Full-page hero image:**
+- Screenshot is 1440px wide (desktop)
+- Image spans full width → `width: 100%`
+- Image occupies ~45% of viewport height → proportional height = 45% of ~900px = ~400px → round to `min-height: 400px`
+- Aspect ratio ≈ 1440:400 → approximately 3.6:1
+
+**Example — Section image (beside text):**
+- Image occupies ~50% of section width → `flex: 0 0 50%` or `width: 50%`
+- Image height is determined by content → no fixed height needed, use `aspect-ratio`
+- Measured aspect ratio from screenshot → e.g. 4:3, 3:2, 16:9, 1:1
+
+### Step 3 — Size the Section Correctly (Not Too Big, Not Too Small)
+
+> **CRITICAL: The section height and image size must match the proportions shown in the screenshot. Never make a section taller or shorter than the design shows. Never stretch or compress an image beyond its design proportions.**
+
+#### Full-Page / Hero Background Image Sizing
+
+```css
+/* Full-page hero — image covers entire section background */
+.hero-banner {
+  position: relative;
+  min-height: [calculated-from-screenshot]px; /* e.g. 400px, 480px, 560px — on 8px grid */
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.hero-banner-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.hero-banner-bg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--focal-point, center);
+}
+
+.hero-banner .container {
+  position: relative;
+  z-index: 1;
+}
+```
+
+**Full-page image Liquid rendering:**
+```liquid
+<div class="[section]-bg">
+  {%- if section.settings.bg_image != blank -%}
+    {{
+      section.settings.bg_image
+      | image_url: width: 2000
+      | image_tag:
+        loading: 'eager',
+        alt: section.settings.bg_image.alt | default: section.settings.heading,
+        widths: '375, 750, 1100, 1500, 2000',
+        sizes: '100vw',
+        style: 'object-position: ' | append: section.settings.bg_image_focal_point
+    }}
+  {%- else -%}
+    {{ 'lifestyle-2' | placeholder_svg_tag: 'placeholder-svg' }}
+  {%- endif -%}
+</div>
+```
+
+**Full-page image schema settings (always include when a background image is detected):**
+```json
+{
+  "type": "header",
+  "content": "Background image"
+},
+{
+  "type": "image_picker",
+  "id": "bg_image",
+  "label": "Background image"
+},
+{
+  "type": "focal_point",
+  "id": "bg_image_focal_point",
+  "label": "Background image focal point",
+  "master": "bg_image"
+},
+{
+  "type": "range",
+  "id": "section_height",
+  "label": "Section height",
+  "min": 240,
+  "max": 720,
+  "step": 8,
+  "unit": "px",
+  "default": 480
+}
+```
+
+**Section height Liquid + CSS integration:**
+```liquid
+<section
+  class="[section-name] shopify-section"
+  style="--section-height: {{ section.settings.section_height }}px; --pt: {{ section.settings.padding_top }}px; --pb: {{ section.settings.padding_bottom }}px;"
+>
+```
+```css
+.[section-name] {
+  min-height: var(--section-height, 480px);
+}
+```
+
+#### Section Image Sizing (Image Beside / Within Content)
+
+When an image sits beside text content (split layout), measure the proportional width of the image vs the content:
+
+```css
+/* Example: image takes ~50% of section width */
+.[section]-wrap {
+  display: flex;
+  align-items: center;
+  gap: 48px; /* measured from screenshot, on 8px grid */
+}
+
+.[section]-content {
+  flex: 1;
+}
+
+.[section]-img {
+  flex: 0 0 [measured-percentage]%; /* e.g. 50%, 40%, 55% — match the screenshot */
+  aspect-ratio: [measured-ratio]; /* e.g. 4/3, 3/2, 16/9, 1/1 — match the screenshot */
+  overflow: hidden;
+}
+
+.[section]-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--focal-point, center);
+}
+```
+
+### Step 4 — Responsive Sizing for Both Image Types
+
+#### Full-Page Image Responsive Rules
+```css
+/* Tablet — reduce min-height proportionally */
+@media (max-width: 991px) {
+  .hero-banner {
+    min-height: [proportionally-reduced]px; /* e.g. 360px if desktop was 480px */
+  }
+}
+
+/* Mobile — reduce further, ensure content is readable */
+@media (max-width: 767px) {
+  .hero-banner {
+    min-height: [proportionally-reduced]px; /* e.g. 320px */
+  }
+}
+```
+
+#### Section Image Responsive Rules
+```css
+/* Tablet — stack if needed, maintain ratio */
+@media (max-width: 991px) {
+  .[section]-wrap {
+    flex-direction: column;
+    gap: 32px;
+  }
+
+  .[section]-img {
+    flex: none;
+    width: 100%;
+    aspect-ratio: [mobile-ratio]; /* may change from desktop ratio */
+  }
+}
+```
+
+### Sizing Rules — NEVER BREAK
+
+| Rule | Instruction |
+|------|-------------|
+| **Match the screenshot** | The section height and image dimensions must be proportional to what is shown in the screenshot. Measure, don't guess. |
+| **No oversized sections** | Never make a full-page hero taller than the design shows. If the hero covers ~40% of the viewport, `min-height` should be ~360–400px, NOT 600px or 100vh. |
+| **No undersized sections** | Never make a section shorter than the design shows. If the hero is clearly tall and immersive, don't give it a `min-height` of 200px. |
+| **No 100vh by default** | Never use `min-height: 100vh` unless the design clearly shows the section filling the entire viewport. Most hero sections do NOT fill the full viewport. |
+| **Aspect ratio from design** | Always calculate and apply the correct `aspect-ratio` for section images. Never use a generic ratio — measure it from the screenshot. |
+| **Image width from design** | For split layouts, the image width percentage must match the screenshot proportion (e.g., 40%, 50%, 60%). Never default to 50% without measuring. |
+| **Use `min-height` not `height`** | Full-page sections use `min-height` so content can push the section taller if needed. Never use fixed `height`. |
+| **Section height setting** | For full-page/hero sections, always include a `section_height` range setting in the schema so the merchant can fine-tune the height. |
+| **8px grid applies** | All calculated heights and widths must be rounded to the nearest multiple of 8. |
 
 ---
 
@@ -1166,6 +1391,10 @@ After all files output, confirm:
 - [ ] Image container spacing is separate from text content spacing
 - [ ] Focal point applied to all images
 - [ ] Shopify placeholder used when image is blank
+- [ ] Full-page images classified and sized with correct `min-height` (not 100vh by default)
+- [ ] Section images measured for correct width percentage and aspect ratio
+- [ ] `section_height` range setting included for hero/full-page image sections
+- [ ] No oversized or undersized sections — proportions match the screenshot
 - [ ] All text settings have default values
 - [ ] **No `color_scheme` setting added**
 - [ ] **No `container_width` / Layout group unless user explicitly requested it**
@@ -1258,6 +1487,10 @@ After all files output, confirm:
 - [ ] Placeholder for blank state
 - [ ] `width: 100%; height: auto` on img tags
 - [ ] `object-fit: cover` where appropriate
+- [ ] Full-page images: classified, `min-height` calculated from screenshot proportions (not 100vh)
+- [ ] Section images: width percentage and aspect ratio measured from screenshot
+- [ ] Hero/full-page sections include `section_height` range setting in schema
+- [ ] Section sizing matches design — not too big, not too small
 
 ---
 
