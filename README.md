@@ -9,7 +9,7 @@
 - Python 3.11+
 - Node.js 18+
 - PostgreSQL 15+
-- API Keys: OpenAI, Anthropic, Pinecone
+- API Keys: Gemini, OpenAI, Anthropic, Pinecone
 - AWS S3 or Cloudflare R2 bucket
 
 ### 1. Clone & Configure
@@ -49,6 +49,8 @@ psql -c "CREATE DATABASE liquid_gen;"
 cd backend
 alembic upgrade head
 ```
+
+If you prefer pgAdmin4, create the same `liquid_gen` database there under your local PostgreSQL server, then set `DATABASE_URL` to match your username, password, host, and port.
 
 ### 4. Start Backend
 
