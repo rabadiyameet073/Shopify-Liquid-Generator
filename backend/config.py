@@ -13,6 +13,7 @@ class Settings:
     """Application settings loaded from environment variables."""
 
     # ── AI APIs ──
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
 
