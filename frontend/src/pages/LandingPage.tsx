@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import LoadingAnimation from '../components/LoadingAnimation'
 
 const initialPreviousItems = [
   { id: 1, name: 'Homepage banner redesign', updatedAt: '2 hours ago' },
 ]
 
-export default function JpgToPdfPage() {
+interface LandingPageProps {
+  onGenerationComplete?: () => void
+  showNotification?: (message: string, type: 'success' | 'error') => void
+}
+
+export default function LandingPage({ onGenerationComplete, showNotification }: LandingPageProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const [prompt, setPrompt] = useState('')
   const [isDragging, setIsDragging] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [apiDone, setApiDone] = useState(false)
+  const [animationDone, setAnimationDone] = useState(false)
   const [previousItems] = useState(initialPreviousItems)
 
   const selectedPreviews = useMemo(
@@ -22,6 +30,49 @@ export default function JpgToPdfPage() {
       selectedPreviews.forEach((preview) => URL.revokeObjectURL(preview.previewUrl))
     }
   }, [selectedPreviews])
+
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items
+      if (!items) return
+
+      const pastedFiles: File[] = []
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) {
+            // Use timestamp to give unique name to pasted screenshot
+            const extension = file.type.split('/')[1] || 'png'
+            const uniqueName = `pasted-image-${Date.now()}-${i + 1}.${extension}`
+            const renamedFile = new File([file], uniqueName, { type: file.type })
+            pastedFiles.push(renamedFile)
+          }
+        }
+      }
+
+      if (pastedFiles.length > 0) {
+        setSelectedFiles((currentFiles) => [...currentFiles, ...pastedFiles])
+      }
+    }
+
+    window.addEventListener('paste', handlePaste)
+    return () => {
+      window.removeEventListener('paste', handlePaste)
+    }
+  }, [])
+
+  // Synchronize API response and 25-second animation completion before redirecting
+  useEffect(() => {
+    if (apiDone && animationDone) {
+      setIsGenerating(false)
+      setApiDone(false)
+      setAnimationDone(false)
+      if (onGenerationComplete) {
+        onGenerationComplete()
+      }
+    }
+  }, [apiDone, animationDone, onGenerationComplete])
 
   const selectedLabel = useMemo(() => {
     if (selectedFiles.length === 0) return 'No image selected yet'
@@ -44,6 +95,8 @@ export default function JpgToPdfPage() {
   const handleGenerate = async () => {
     if (selectedFiles.length === 0) return
     setIsGenerating(true)
+    setApiDone(false)
+    setAnimationDone(false)
     
     const formData = new FormData()
     selectedFiles.forEach((file) => {
@@ -63,15 +116,17 @@ export default function JpgToPdfPage() {
       
       const data = await response.json()
       console.log("Job generated:", data)
-      alert(`Job Created! ID: ${data.job_id}`)
+      if (showNotification) {
+        showNotification(`Job Created! ID: ${data.job_id}`, 'success')
+      }
       
-      // Optionally clear form
-      // handleClearFiles()
-      // setPrompt('')
+      // Mark API as complete (animation completes redirect)
+      setApiDone(true)
     } catch (error) {
       console.error("Error generating job", error)
-      alert("Failed to generate job.")
-    } finally {
+      if (showNotification) {
+        showNotification("Failed to generate job.", 'error')
+      }
       setIsGenerating(false)
     }
   }
@@ -87,6 +142,7 @@ export default function JpgToPdfPage() {
 
   return (
     <div className="app-shell">
+      {isGenerating && <LoadingAnimation onComplete={() => setAnimationDone(true)} />}
       <div className="infinite-slider-section" aria-label="Feature Highlight Ticker">
         <div className="infinite-slider-block">
           {/* Group 1 */}

@@ -1,0 +1,75 @@
+.ide-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background-color: #f5f3ee;
+  color: #1a1a1a;
+  font-family: "Geist", Inter, system-ui, -apple-system, sans-serif;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.ide-glow-orb {
+  position: absolute;
+  width: 450px;
+  height: 450px;
+  background: radial-gradient(circle, rgba(212, 80, 42, 0.05) 0%, rgba(0,0,0,0) 70%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 0;
+  pointer-events: none;
+  animation: pulseGlow 6s infinite alternate ease-in-out;
+}
+
+.ide-content {
+  text-align: center;
+  z-index: 1;
+  animation: fadeInUp 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.ide-logo {
+  width: 60px;
+  height: 60px;
+  background: #1a1a1a;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 28px;
+  font-weight: 800;
+  font-size: 28px;
+  color: #f5f3ee;
+  box-shadow: 4px 4px 0 0 #d4502a;
+  font-family: "Instrument Serif", Georgia, serif;
+}
+
+.ide-title {
+  font-size: clamp(2.5rem, 6vw, 5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin: 0 0 16px 0;
+  color: #1a1a1a;
+}
+
+.ide-badge {
+  color: #6b6b6b;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+@keyframes pulseGlow {
+  0% { transform: translate(-50%, -50%) scale(0.9); opacity: 0.7; }
+  100% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+

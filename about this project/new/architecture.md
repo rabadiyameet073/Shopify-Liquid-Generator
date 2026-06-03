@@ -19,8 +19,10 @@ flowchart LR
     OS -->|"boto3.upload_file"| S3["☁️ S3 / R2
     model_zip · user_zip
     images"]
-    OS -->|"Read files for LLM"| LLM["🤖 LLM
-    GPT-4o / Claude"]
+    OS -->|"Read files for LLM"| LC["🦜 LangChain
+    Orchestration Layer"]
+    LC -->|"Invoke dynamic models"| LLM["🤖 LLMs & Embeddings
+    GPT-4o / Claude / Gemini"]
     LLM -->|"Generated code"| OS
     OS -->|"difflib.unified_diff"| DIFF["📊 Diff Engine"]
     DIFF -->|"Embedding"| VDB["🧠 Vector DB
@@ -34,7 +36,8 @@ flowchart LR
     style S3 fill:#e74c3c,stroke:#fff,stroke-width:2px,color:#fff
     style DB fill:#2ecc71,stroke:#fff,stroke-width:2px,color:#fff
     style VDB fill:#3498db,stroke:#fff,stroke-width:2px,color:#fff
-    style LLM fill:#f39c12,stroke:#fff,stroke-width:2px,color:#fff
+    style LC fill:#f39c12,stroke:#fff,stroke-width:2px,color:#fff
+    style LLM fill:#e67e22,stroke:#fff,stroke-width:2px,color:#fff
 ```
 
 > [!IMPORTANT]
@@ -537,7 +540,8 @@ sequenceDiagram
 | Metadata DB | **PostgreSQL** (`jobs` table) | Store 2 |
 | Vector DB | **Pinecone / pgvector** (`liquid_improvements`) | Store 3 |
 | Cost Tracking | **PostgreSQL** (`cost_logs` table) | Store 4 |
-| LLM | **GPT-4o / Claude** | — |
-| Embeddings | **text-embedding-3-small** (1536 dim) | — |
+| Orchestration Framework | **LangChain** | — |
+| LLMs | **GPT-4o / Claude / Google Gemini** | — |
+| Embeddings | **text-embedding-3-small / text-embedding-004** | — |
 | Diffing | **Python difflib** | — |
 | Background Tasks | **FastAPI BackgroundTasks** | — |

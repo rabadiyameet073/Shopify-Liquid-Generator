@@ -9,7 +9,7 @@
 
 Shopify Liquid Generator is a full-stack AI-powered IDE that converts UI screenshots into complete, production-grade Shopify theme section files. The interface mirrors a VS Code–style split-panel editor: a left-side **AI Agent Chat** drives the generation workflow through a structured conversation, while the right-side **File Explorer + Code Editor** displays and allows direct editing of generated files. A live **Preview Pane** reflects every code change in real time. A **Save to Model** button closes the feedback loop — persisting user edits into the vector database to continuously improve future generations.
 
-The system runs a multi-step AI pipeline: GPT-4o Vision describes the uploaded screenshot, Claude generates the Shopify Liquid files, and OpenAI Embeddings power the vector learning layer. Every API call is cost-tracked in real time, per step, per job.
+The system runs a multi-step AI pipeline orchestrated with LangChain: any visual LLM (such as GPT-4o Vision or Google Gemini 1.5 Flash/Pro) describes the uploaded screenshot, a generation model (such as Anthropic Claude, Google Gemini 1.5 Pro, or OpenAI GPT-4o) generates the Shopify Liquid files, and an embedding model (OpenAI or Google GenAI Embeddings) powers the vector learning layer. This allows the system to swap any API at any time according to configuration. Every API call is cost-tracked in real time, per step, per job.
 
 ---
 
@@ -471,35 +471,44 @@ The frontend uses this WebSocket to:
 
 ---
 
-## 7. AI Pipeline
+## 7. AI Pipeline (Orchestrated via LangChain)
 
-### Model 1 — Image Description (GPT-4o Vision)
+The entire AI pipeline is built using the LangChain framework. This abstraction enables the application to dynamically swap API providers and model types at runtime based on configuration settings.
+
+### Dynamic Model Factory
+
+We utilize `LLMFactory` to instantiate LLMs and Embedding models. Swapping models is done by editing `.env` or changing the settings configuration:
+- `IMAGE_DESC_PROVIDER` & `IMAGE_DESC_MODEL`: Handles visual analyzer queries (defaults: `google` / `gemini-1.5-flash` or `openai` / `gpt-4o`).
+- `CODE_GEN_PROVIDER` & `CODE_GEN_MODEL`: Handles code generation queries (defaults: `anthropic` / `claude-sonnet-4-20250514` or `google` / `gemini-1.5-pro`).
+- `EMBEDDING_PROVIDER` & `EMBEDDING_MODEL`: Handles RAG diff embeddings (defaults: `openai` / `text-embedding-3-small` or `google` / `text-embedding-004`).
+
+### Model 1 — Image Description (Vision Model)
 
 | | |
 |-|-|
-| **API** | OpenAI GPT-4o Vision (`gpt-4o`) |
+| **API** | LangChain Chat Model (GPT-4o Vision or Google Gemini 1.5 Flash) |
 | **Input** | Component screenshot + optional full-section screenshot |
 | **Output** | Structured Markdown: layout breakdown, div hierarchy, colors, typography, spacing, responsive hints |
-| **Typical cost** | $0.04–0.08 per job (varies by image size and resolution) |
-| **Why GPT-4o** | Best-in-class vision understanding for UI-to-structure conversion |
+| **Typical cost** | $0.01–0.08 per job (Gemini 1.5 Flash is highly cost-effective) |
+| **Use** | Vision understanding for UI-to-structure conversion |
 
-### Model 2 — Code Generation (Claude)
+### Model 2 — Code Generation (LLM)
 
 | | |
 |-|-|
-| **API** | Anthropic Claude (`claude-sonnet-4-20250514`) |
+| **API** | LangChain Chat Model (Claude 3.5 Sonnet, Gemini 1.5 Pro, or GPT-4o) |
 | **Input** | Image description + section image description + user prompt + system prompt + vector context |
 | **Output** | `.liquid`, `.css`, `.js` (optional), `schema.json` (optional) |
-| **Typical cost** | $0.08–0.18 per job (output tokens dominate cost) |
-| **Why Claude** | Superior instruction-following for long structured outputs with strict formatting rules |
+| **Typical cost** | $0.05–0.18 per job (varies by provider token rates) |
+| **Use** | Modular Shopify theme code generation based on strict rules |
 
-### Model 3 — Embeddings (OpenAI)
+### Model 3 — Embeddings & Vector RAG
 
 | | |
 |-|-|
-| **API** | OpenAI Embeddings (`text-embedding-3-small`) |
+| **API** | LangChain Embedding Client & PineconeVectorStore |
 | **Input** | Diff text (user edits vs model output) |
-| **Output** | 1536-dimension vector |
+| **Output** | 1536-dimension vector stored/retrieved from Pinecone index |
 | **Typical cost** | < $0.001 per job |
 | **Use** | Similarity search for retrieving relevant past corrections |
 

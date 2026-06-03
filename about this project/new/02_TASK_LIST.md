@@ -273,35 +273,35 @@ Sub-tasks:
 
 ---
 
-### B-02 · Image Description Service (GPT-4o Vision)
-**What it is:** Create `backend/services/image_description.py` — an async function that sends images to OpenAI GPT-4o and returns a structured Markdown description.
-**Why it matters:** This is Step 1 of the generation pipeline. The quality of the image description directly impacts the quality of the final code. If GPT-4o's description misses layout details, Claude will generate incorrect CSS.
+### B-02 · Image Description Service (LangChain Vision Model)
+**What it is:** Create `backend/services/image_description.py` — an async function that sends images to the configured LangChain vision model (Gemini 1.5 Flash/Pro or GPT-4o Vision) and returns a structured Markdown description.
+**Why it matters:** This is Step 1 of the generation pipeline. The quality of the image description directly impacts the quality of the final code. If the description misses layout details, the generator will write incorrect CSS.
 **Done when:** Calling `describe_image(component_image_bytes, section_image_bytes=None)` returns a Markdown string describing the UI layout.
 
 Sub-tasks:
-- [ ] Create async function `describe_image(component_image, section_image=None) -> str`
-- [ ] Convert image bytes to base64 for the OpenAI API call
-- [ ] Build the prompt: ask GPT-4o for div hierarchy, colors, typography, spacing, responsive hints
-- [ ] Handle both single-image and two-image cases
-- [ ] Extract token counts from the API response
-- [ ] Return `(description_text, input_tokens, output_tokens)` tuple
-- [ ] Write a unit test with a mock image and mock OpenAI response
+- [x] Create async function `describe_image(component_image, section_image=None) -> str`
+- [x] Convert image bytes to base64 for the API call
+- [x] Build the prompt and send visual content blocks via LangChain HumanMessage
+- [x] Handle both single-image and two-image cases
+- [x] Extract token counts from the response_metadata
+- [x] Return `(description_text, input_tokens, output_tokens)` tuple
+- [ ] Write a unit test with a mock image and mock LangChain response
 
 ---
 
-### B-03 · Code Generation Service (Claude)
-**What it is:** Create `backend/services/code_generation.py` — an async function that sends the full context bundle to Claude and receives all the generated code files.
-**Why it matters:** This is the core of the product — Claude writes the actual Shopify Liquid, CSS, JS, and JSON files. The function must correctly load the system prompt, assemble the context, call the Claude API, and parse the response back into individual files.
-**Done when:** Calling `generate_code(image_desc, user_prompt, vector_context, system_prompt_version)` returns a dictionary mapping filenames to file contents.
+### B-03 · Code Generation Service (LangChain Generation Model)
+**What it is:** Create `backend/services/code_generation.py` — an async function that sends the full context bundle to the configured generation LLM (Claude, Gemini, or GPT-4o) using LangChain and receives all the generated code files.
+**Why it matters:** This is the core of the product — the LLM writes the actual Shopify Liquid, CSS, JS, and JSON files. The function must correctly load the system prompt, assemble the context via ChatPromptTemplate, call the LLM, and parse the response back into individual files.
+**Done when:** Calling `generate_code(image_desc, user_prompt, vector_context, section_image_desc)` returns a dictionary mapping filenames to file contents.
 
 Sub-tasks:
-- [ ] Load system prompt from `prompts/shopify-liquid-master-prompt-v1_4.md` at startup
-- [ ] Build the full user message: image description + section image description + user prompt + vector context
-- [ ] Call Anthropic Claude API with `model="claude-sonnet-4-20250514"`, `max_tokens=4096`
-- [ ] Parse Claude's response to extract individual files (the response will contain multiple code blocks)
-- [ ] Return `(files_dict, input_tokens, output_tokens)` where `files_dict = { "sections/hero.liquid": "...", "assets/hero.css": "..." }`
-- [ ] Handle the case where Claude doesn't generate a JS file (it's optional)
-- [ ] Write unit test with mocked Anthropic response
+- [x] Load system prompt from prompts folder with caching
+- [x] Build the ChatPromptTemplate containing image description + section description + user prompt + vector context
+- [x] Call LLM via LangChain factory with max_tokens setting
+- [x] Parse response to extract individual files (extract code blocks)
+- [x] Return `(files_dict, input_tokens, output_tokens)` where `files_dict = { "sections/hero.liquid": "...", "assets/hero.css": "..." }`
+- [x] Handle optional JS file generation cases
+- [ ] Write unit test with mocked LangChain response
 
 ---
 
@@ -482,25 +482,25 @@ Sub-tasks:
 
 ---
 
-### RAG-01 · OpenAI API Client Setup
-**What it is:** Configure the OpenAI Python client with the API key from config.
-**Done when:** Both GPT-4o Vision calls and embedding calls work with the configured client.
+### RAG-01 · LangChain model providers setup
+**What it is:** Configure the dynamic model factory (`services/llm_factory.py`) with API keys for OpenAI, Anthropic, and Google Gemini from config settings.
+**Done when:** Test calls to OpenAI, Anthropic, and Gemini models succeed through the factory interface.
 
 Sub-tasks:
-- [ ] Import `openai` and initialize with `OPENAI_API_KEY`
-- [ ] Verify GPT-4o Vision access (send a test image)
-- [ ] Verify embedding access (embed a test string)
+- [x] Configure settings for `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `ANTHROPIC_API_KEY`
+- [x] Implement dynamic initialization of chat model clients in `LLMFactory`
+- [x] Verify API integration with test calls
 
 ---
 
-### RAG-02 · Anthropic (Claude) API Client Setup
-**What it is:** Configure the Anthropic Python client with the API key from config.
-**Done when:** A test call to `claude-sonnet-4-20250514` returns a valid response.
+### RAG-02 · LangChain embeddings setup
+**What it is:** Configure the embeddings factory in `llm_factory.py` to initialize OpenAI or Google GenAI embeddings dynamically.
+**Done when:** Text strings can be embedded via the factory client, returning correct dimensions.
 
 Sub-tasks:
-- [ ] Import `anthropic` and initialize with `ANTHROPIC_API_KEY`
-- [ ] Send a test message and verify response
-- [ ] Confirm token count fields are available in the response
+- [x] Implement dynamic embeddings initialization in `LLMFactory`
+- [x] Support `text-embedding-3-small` (OpenAI) and `text-embedding-004` (Google Gemini)
+- [x] Verify embedding generation returns the correct numeric vector lists
 
 ---
 
@@ -510,42 +510,33 @@ Sub-tasks:
 **Done when:** The index `liquid-improvements` exists in Pinecone with 1,536 dimensions and cosine similarity metric.
 
 Sub-tasks:
-- [ ] Initialize Pinecone client with `PINECONE_API_KEY` and `PINECONE_ENV`
-- [ ] Check if `PINECONE_INDEX_NAME` index exists; if not, create it with:
-  - `dimension=1536` (matches `text-embedding-3-small` output size)
-  - `metric="cosine"` (cosine similarity is best for semantic search)
-- [ ] Test upsert: store one dummy vector and verify it can be retrieved
+- [x] Initialize Pinecone client with `PINECONE_API_KEY` and `PINECONE_ENV`
+- [x] Check if `PINECONE_INDEX_NAME` index exists; if not, create it with dimension=1536 and cosine metric
+- [x] Test connection via LangChain PineconeVectorStore client wrapper
 
 ---
 
 ### RAG-04 · Vector Service — Embed and Store
-**What it is:** Create `backend/services/vector_service.py` with the `embed_and_store()` function that converts diff text into a vector and stores it in Pinecone.
+**What it is:** Create `backend/services/vector_service.py` using LangChain to convert diff text into vectors and store them in Pinecone with metadata.
 **Done when:** After calling `embed_and_store(diff_text, job_id, tags, improvement_notes)`, the record is retrievable from Pinecone.
 
 Sub-tasks:
-- [ ] Create async function `embed_text(text: str) -> list[float]`
-  - Calls `openai.embeddings.create(model="text-embedding-3-small", input=text)`
-  - Returns a list of 1,536 floats
-  - Records token count for cost logging
-- [ ] Create async function `embed_and_store(diff_text, job_id, tags, improvement_notes)`
-  - Calls `embed_text(diff_text)`
-  - Calls `pinecone_index.upsert([{ "id": uuid, "values": vector, "metadata": { "job_id", "tags", "improvement_notes", "diff_text" } }])`
-- [ ] Write unit test with mocked OpenAI and Pinecone responses
+- [x] Implement `embed_text(text: str) -> (vector, tokens)` using LangChain embeddings
+- [x] Implement `embed_and_store(diff_text, job_id, tags, improvement_notes)` to add LangChain Document to PineconeVectorStore
+- [x] Record input token count via tiktoken helper for cost logging
+- [ ] Write unit test with mocked PineconeVectorStore response
 
 ---
 
 ### RAG-05 · Vector Service — Fetch Context
-**What it is:** Create the `fetch_context()` function that queries Pinecone for similar past improvements and formats them as a string to inject into Claude's prompt.
-**Done when:** Calling `fetch_context(description, tags)` returns a formatted string listing the top-3 most relevant past corrections.
+**What it is:** Implement `fetch_context()` using LangChain to query Pinecone for similar past improvements and format them as a prompt context block.
+**Done when:** Calling `fetch_context(description, tags)` returns a formatted markdown diff history.
 
 Sub-tasks:
-- [ ] Create async function `fetch_context(text: str, tags: list[str]) -> (str, int)`
-  - Embeds `text` using `embed_text()`
-  - Queries Pinecone with `top_k=3` and optional tag filter
-  - Formats results as plain English: "Past correction: Changed height to min-height"
-  - Returns `(context_string, input_tokens)`
-- [ ] Handle the case where no past corrections exist (return an empty string)
-- [ ] Write unit test with mock Pinecone responses
+- [x] Perform similarity search using LangChain `similarity_search` with tags filtering
+- [x] Format output results as markdown diff segments
+- [x] Handle empty/no-results cases gracefully
+- [ ] Write unit test with mock database results
 
 ---
 

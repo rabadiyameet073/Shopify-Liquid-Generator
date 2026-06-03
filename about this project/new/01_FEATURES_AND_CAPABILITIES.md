@@ -182,8 +182,8 @@ No single AI model does everything perfectly. GPT-4o is best at reading images. 
 
 ---
 
-#### 3.2 Step 1 — Image Description (GPT-4o Vision)
-**What it does:** The backend sends your screenshot(s) to OpenAI's GPT-4o Vision model. GPT-4o analyzes the image and writes a detailed **Markdown description** of what it sees.
+#### 3.2 Step 1 — Image Description (LangChain Vision Model)
+**What it does:** The backend sends your screenshot(s) to the configured vision model (such as Google Gemini 1.5 Flash/Pro or OpenAI GPT-4o Vision) using LangChain. The model analyzes the image and writes a detailed **Markdown description** of what it sees.
 
 **Output example:**
 ```
@@ -194,20 +194,20 @@ No single AI model does everything perfectly. GPT-4o is best at reading images. 
 - Responsive hints: Cards stack to 1-column below 768px
 ```
 
-**Cost:** ~$0.04–$0.08 per job depending on image size.
-**Why GPT-4o:** It has best-in-class vision understanding for UI → structured text conversion.
+**Cost:** ~$0.01–$0.08 per job depending on model and image size (Gemini is highly cost-efficient).
+**Why LangChain Vision:** It allows switching seamlessly between OpenAI and Google Gemini vision models without altering the code.
 
 ---
 
 #### 3.3 Step 2 — Vector Context Fetch (RAG)
-**What it does:** Before writing any code, the system searches the **Vector Database** for past human corrections that are similar to the current job. It generates a list of "known improvements" to inject into Claude's prompt.
+**What it does:** Before writing any code, the system searches the **Vector Database** for past human corrections that are similar to the current job. It generates a list of "known improvements" to inject into the LLM's prompt.
 
 **How it works:**
-1. The image description text is converted to a mathematical vector (a list of 1,536 numbers representing its meaning).
-2. The vector database is searched for the most similar past corrections.
+1. The image description text is converted to a mathematical vector (such as a list of 1,536 numbers representing its meaning) using the configured LangChain embedding client.
+2. The LangChain PineconeVectorStore is queried for the most similar past corrections.
 3. The top 3 most relevant corrections are returned as plain English notes.
 
-**Output injected into Claude:**
+**Output injected into Prompt:**
 ```
 Based on past human corrections for similar sections:
 - Correction 1: Use CSS custom properties for colors, not hardcoded hex values
@@ -219,17 +219,17 @@ Based on past human corrections for similar sections:
 
 ---
 
-#### 3.4 Step 3 — Code Generation (Claude Sonnet)
-**What it does:** Claude receives the complete context bundle and writes all the code files.
+#### 3.4 Step 3 — Code Generation (LangChain Generation Model)
+**What it does:** The configured code generation LLM (such as Anthropic Claude, Google Gemini 1.5 Pro, or OpenAI GPT-4o) receives the complete context bundle via LangChain ChatPromptTemplate and writes all the code files.
 
-**Context bundle sent to Claude:**
+**Context bundle sent to LLM:**
 - The image description (from Step 1)
 - The full-section image description (if provided)
 - Your text prompt / customization instructions
 - The system prompt (engineering rules — see Feature 14)
 - The vector context (past corrections — from Step 2)
 
-**Output files Claude generates:**
+**Output files generated:**
 
 | File | What It Is |
 |---|---|
@@ -240,8 +240,8 @@ Based on past human corrections for similar sections:
 | `meta/tags.json` | Auto-generated tags for the job (e.g. `["hero", "dark-theme", "cta"]`) |
 | `meta/description.md` | A human-readable description of the generated section |
 
-**Cost:** ~$0.08–$0.18 per job.
-**Why Claude:** Superior instruction-following for long, structured, rule-constrained outputs.
+**Cost:** ~$0.05–$0.18 per job.
+**Why LangChain LLMs:** Leverages the best LLMs for code generation with simple provider configuration.
 
 ---
 
@@ -579,9 +579,9 @@ Every time a user edits AI-generated code and saves it, they are implicitly sayi
 ### Sub-Features
 
 #### 11.1 Pinecone / pgvector Support
-The system supports two Vector DB backends:
-- **Pinecone:** A managed cloud Vector Database. No server to run. Good for production.
-- **pgvector:** A PostgreSQL extension that adds vector support. Good for development or keeping everything in one database.
+The system supports two Vector DB backends integrated via LangChain's VectorStore abstraction:
+- **Pinecone:** A managed cloud Vector Database, utilized via LangChain's `PineconeVectorStore`.
+- **pgvector:** A PostgreSQL extension that adds vector support, integrated using LangChain's pgvector client.
 
 #### 11.2 Vector Record Structure
 Each record stored in the Vector DB contains:
@@ -590,7 +590,7 @@ Each record stored in the Vector DB contains:
 |---|---|
 | `id` | Unique record identifier |
 | `job_id` | Which job this correction came from |
-| `embedding` | 1,536 numbers representing the semantic meaning of the diff |
+| `embedding` | Vector representing the semantic meaning of the diff (e.g., 1,536 dimensions for OpenAI or 768 for Gemini) |
 | `tags` | The section type tags (e.g. `["hero", "product-card"]`) |
 | `improvement_notes` | Plain English summary of the improvement |
 | `diff_text` | The full text diff (what changed) |
@@ -598,21 +598,22 @@ Each record stored in the Vector DB contains:
 
 #### 11.3 Similarity Search at Generation Time
 **What it does:** When generating a new job, Step 2 of the pipeline:
-1. Takes the image description + user prompt text
-2. Converts it to a vector using `text-embedding-3-small`
-3. Finds the top-3 most similar vectors in the database (optionally filtered by matching tags)
-4. Returns those 3 records' improvement notes as plain English context
+1. Takes the image description + user prompt text.
+2. Converts it to a vector using LangChain's dynamic embeddings client (OpenAI or Google GenAI).
+3. Finds the top-3 most similar vectors in the database (optionally filtered by matching tags) using LangChain's similarity search.
+4. Returns those 3 records' improvement notes and diffs as context.
 
 **Query in code:**
 ```python
-results = vector_db.query(
-    vector=embed(image_description + user_prompt),
-    filter={"tags": {"$in": current_tags}},
-    top_k=3
+# similarity search via LangChain VectorStore
+docs = vector_store.similarity_search(
+    query=image_description + user_prompt,
+    k=3,
+    filter={"tags": {"$in": current_tags}}
 )
 ```
 
-**Result:** Claude gets told about the most relevant past human corrections before it writes a single line of code.
+**Result:** The LLM gets told about the most relevant past human corrections before it writes a single line of code.
 
 ---
 

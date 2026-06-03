@@ -24,6 +24,16 @@ class Settings:
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
 
+    # ── LangChain Dynamic Model Selection ──
+    IMAGE_DESC_PROVIDER: str = os.getenv("IMAGE_DESC_PROVIDER", "google")
+    IMAGE_DESC_MODEL: str = os.getenv("IMAGE_DESC_MODEL", "gemini-1.5-flash")
+
+    CODE_GEN_PROVIDER: str = os.getenv("CODE_GEN_PROVIDER", "anthropic")
+    CODE_GEN_MODEL: str = os.getenv("CODE_GEN_MODEL", "claude-sonnet-4-20250514")
+
+    EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "openai")
+    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+
     # ── Vector Database ──
     PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
     PINECONE_ENV: str = os.getenv("PINECONE_ENV", "us-east-1")
