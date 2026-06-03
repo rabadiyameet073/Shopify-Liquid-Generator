@@ -50,6 +50,6 @@ class Job(Base):
             "description": self.description,
             "user_prompt": self.user_prompt,
             "status": self.status,
-            "total_cost_usd": float(self.total_cost_usd) if self.total_cost_usd else 0.0,
-            "created_at": self.created_at.isoformat() if self.created_at else None
+            "total_cost_usd": float(self.total_cost_usd) if self.total_cost_usd else 0.0,  # type: ignore
+            "created_at": self.created_at.isoformat() if self.created_at else None  # type: ignore
         }
