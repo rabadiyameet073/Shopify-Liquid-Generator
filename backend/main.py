@@ -16,16 +16,28 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
 
-# TODO: Import all route modules from routes/
+from routes import generate
+
 # TODO: Create FastAPI app instance with title, description, version
 # TODO: Add CORS middleware using settings.CORS_ORIGINS
 # TODO: Register all route modules with app.include_router()
+
 
 app = FastAPI(
     title="Shopify Liquid Generator",
     description="AI-powered Shopify theme code generator — v2.0",
     version="2.0.0",
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(generate.router, prefix="/generate", tags=["generate"])
 
 
 @app.get("/health")

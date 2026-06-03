@@ -6,7 +6,14 @@ Single source of truth for application settings.
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+# Load .env first; if it doesn't exist, fall back to .env.example
+env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
+env_example_path = os.path.join(os.path.dirname(__file__), "..", ".env.example")
+
+if os.path.exists(env_path):
+    load_dotenv(env_path)
+else:
+    load_dotenv(env_example_path)
 
 
 class Settings:
@@ -31,6 +38,8 @@ class Settings:
 
     # ── Database ──
     DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql://user:password@localhost:5432/liquid_gen")
+    if DATABASE_URL.startswith("postgresql://"):
+        DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+pg8000://", 1)
 
     # ── Application ──
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")

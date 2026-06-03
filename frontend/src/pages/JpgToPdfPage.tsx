@@ -41,10 +41,39 @@ export default function JpgToPdfPage() {
     handleFiles(event.dataTransfer.files)
   }
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (selectedFiles.length === 0) return
     setIsGenerating(true)
-    window.setTimeout(() => setIsGenerating(false), 1400)
+    
+    const formData = new FormData()
+    selectedFiles.forEach((file) => {
+      formData.append('images', file)
+    })
+    formData.append('user_prompt', prompt)
+
+    try {
+      const response = await fetch('http://localhost:8000/generate', {
+        method: 'POST',
+        body: formData,
+      })
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`)
+      }
+      
+      const data = await response.json()
+      console.log("Job generated:", data)
+      alert(`Job Created! ID: ${data.job_id}`)
+      
+      // Optionally clear form
+      // handleClearFiles()
+      // setPrompt('')
+    } catch (error) {
+      console.error("Error generating job", error)
+      alert("Failed to generate job.")
+    } finally {
+      setIsGenerating(false)
+    }
   }
 
   const handleClearFiles = () => {
@@ -157,7 +186,7 @@ export default function JpgToPdfPage() {
                 type="button"
                 className="primary-button"
                 onClick={handleGenerate}
-                disabled={selectedFiles.length === 0 || isGenerating}
+                disabled={selectedFiles.length === 0 || prompt.trim() === '' || isGenerating}
               >
                 {isGenerating ? 'Generating...' : 'Generate Code →'}
               </button>

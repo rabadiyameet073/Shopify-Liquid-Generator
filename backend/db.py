@@ -21,5 +21,8 @@ Base = declarative_base()
 
 def get_session() -> Generator[Session, None, None]:
     """FastAPI dependency — provides a database session per request, auto-closes."""
-    # TODO: Yield a SessionLocal instance and close it in finally block
-    pass
+    session = SessionLocal()
+    try:
+        yield session
+    finally:
+        session.close()
