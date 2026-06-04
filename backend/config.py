@@ -35,9 +35,7 @@ class Settings:
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
 
     # ── Vector Database ──
-    PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
-    PINECONE_ENV: str = os.getenv("PINECONE_ENV", "us-east-1")
-    PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "liquid-improvements")
+    PGVECTOR_COLLECTION_NAME: str = os.getenv("PGVECTOR_COLLECTION_NAME", "liquid_improvements")
 
     # ── File Storage ──
     S3_BUCKET_NAME: str = os.getenv("S3_BUCKET_NAME", "")

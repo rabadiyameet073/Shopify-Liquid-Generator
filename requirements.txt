@@ -17,11 +17,12 @@ langchain-community==0.3.0
 langchain-openai==0.2.0
 langchain-anthropic==0.2.0
 langchain-google-genai==2.0.0
-langchain-pinecone==0.2.0
+pgvector==0.3.0
 google-generativeai==0.7.2
 
 # Vector Database
-pinecone-client==5.0.1
+# Using pgvector via SQLAlchemy/pg8000
+
 
 # Cloud Storage (S3 / R2)
 boto3==1.35.0

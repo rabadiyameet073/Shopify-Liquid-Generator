@@ -1,43 +1,32 @@
 import uuid
 import tiktoken
 from typing import Tuple
-from pinecone import Pinecone, ServerlessSpec
 from config import settings
 from services.llm_factory import LLMFactory
-from langchain_pinecone import PineconeVectorStore
+from langchain_community.vectorstores import PGVector
 from langchain_core.documents import Document
 
 _vector_store = None
 
-def _get_vector_store() -> PineconeVectorStore:
-    """Lazy initialization of LangChain PineconeVectorStore."""
+def _get_vector_store() -> PGVector:
+    """Lazy initialization of LangChain PGVector store."""
     global _vector_store
     if _vector_store is not None:
         return _vector_store
         
-    # Check and create the index if it doesn't exist
-    pc = Pinecone(api_key=settings.PINECONE_API_KEY)
-    existing_indexes = [idx.name for idx in pc.list_indexes()]
-    
-    if settings.PINECONE_INDEX_NAME not in existing_indexes:
-        # Create serverless index with 1536 dimensions for text-embedding-3-small
-        pc.create_index(
-            name=settings.PINECONE_INDEX_NAME,
-            dimension=1536,
-            metric="cosine",
-            spec=ServerlessSpec(
-                cloud="aws",
-                region=settings.PINECONE_ENV
-            )
-        )
-        
     embeddings = LLMFactory.get_embeddings(settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL)
     
-    _vector_store = PineconeVectorStore(
-        index_name=settings.PINECONE_INDEX_NAME,
-        embedding=embeddings,
-        pinecone_api_key=settings.PINECONE_API_KEY
-    )
+    try:
+        _vector_store = PGVector(
+            connection_string=settings.DATABASE_URL,
+            embedding_function=embeddings,
+            collection_name=settings.PGVECTOR_COLLECTION_NAME,
+        )
+    except Exception as e:
+        print(f"[ERROR] Failed to initialize PGVector store: {e}")
+        print("Please ensure your PostgreSQL database is running and has the 'vector' extension enabled.")
+        raise e
+        
     return _vector_store
 
 def _count_tokens(text: str, model: str = "text-embedding-3-small") -> int:
@@ -67,7 +56,7 @@ async def embed_and_store(
     improvement_notes: str
 ) -> int:
     """
-    Embeds the diff text and stores it in Pinecone using LangChain.
+    Embeds the diff text and stores it in PGVector using LangChain.
     Returns:
         input_tokens used for embedding
     """
@@ -91,7 +80,7 @@ async def embed_and_store(
 
 async def fetch_context(text: str, tags: list[str] = None, top_k: int = 3) -> Tuple[str, int]:
     """
-    Queries Pinecone for similar past corrections and returns a formatted prompt context.
+    Queries PGVector for similar past corrections and returns a formatted prompt context.
     Returns:
         (context_string, input_tokens)
     """

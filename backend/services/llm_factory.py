@@ -7,7 +7,7 @@ Supports OpenAI, Anthropic (Claude), and Google Generative AI (Gemini).
 from config import settings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_anthropic import ChatAnthropic
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenAIEmbeddings
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
 class LLMFactory:
     """Factory class to create LangChain models based on dynamic configuration."""
@@ -74,7 +74,7 @@ class LLMFactory:
         if provider_clean in ("google", "gemini"):
             if not settings.GEMINI_API_KEY:
                 raise ValueError("GEMINI_API_KEY is not configured in settings (.env)")
-            return GoogleGenAIEmbeddings(
+            return GoogleGenerativeAIEmbeddings(
                 model=model_name,
                 google_api_key=settings.GEMINI_API_KEY
             )

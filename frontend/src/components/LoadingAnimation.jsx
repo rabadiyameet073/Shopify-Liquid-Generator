@@ -21,11 +21,7 @@ const STEPS = [
   "VALIDATING STANDARDS..."
 ]
 
-interface LoadingAnimationProps {
-  onComplete?: () => void
-}
-
-export default function LoadingAnimation({ onComplete }: LoadingAnimationProps) {
+export default function LoadingAnimation({ onComplete }) {
   const [progress, setProgress] = useState(0)
   const [currentStage, setCurrentStage] = useState(0)
   const [currentStep, setCurrentStep] = useState(0)
@@ -75,7 +71,7 @@ export default function LoadingAnimation({ onComplete }: LoadingAnimationProps) 
   }, [])
 
   // Render animation for each stage slot
-  const renderStageAnimation = (index: number) => {
+  const renderStageAnimation = (index) => {
     switch (index) {
       case 0: // 1. Two-block spinner
         return (

@@ -5,15 +5,10 @@ const initialPreviousItems = [
   { id: 1, name: 'Homepage banner redesign', updatedAt: '2 hours ago' },
 ]
 
-interface LandingPageProps {
-  onGenerationComplete?: () => void
-  showNotification?: (message: string, type: 'success' | 'error') => void
-}
-
-export default function LandingPage({ onGenerationComplete, showNotification }: LandingPageProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const promptFileInputRef = useRef<HTMLInputElement>(null)
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+export default function LandingPage({ onGenerationComplete, showNotification }) {
+  const inputRef = useRef(null)
+  const promptFileInputRef = useRef(null)
+  const [selectedFiles, setSelectedFiles] = useState([])
   const [prompt, setPrompt] = useState('')
   const [showPromptBox, setShowPromptBox] = useState(false)
   const [uploadedFileName, setUploadedFileName] = useState('')
@@ -23,7 +18,7 @@ export default function LandingPage({ onGenerationComplete, showNotification }: 
   const [animationDone, setAnimationDone] = useState(false)
   const [previousItems] = useState(initialPreviousItems)
 
-  const handlePromptFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePromptFileUpload = (event) => {
     const file = event.target.files?.[0]
     if (!file) return
 
@@ -38,7 +33,7 @@ export default function LandingPage({ onGenerationComplete, showNotification }: 
 
     const reader = new FileReader()
     reader.onload = (e) => {
-      const text = e.target?.result as string
+      const text = e.target?.result
       setPrompt(text)
       setShowPromptBox(true)
       setUploadedFileName(file.name)
@@ -67,11 +62,11 @@ export default function LandingPage({ onGenerationComplete, showNotification }: 
   }, [selectedPreviews])
 
   useEffect(() => {
-    const handlePaste = (event: ClipboardEvent) => {
+    const handlePaste = (event) => {
       const items = event.clipboardData?.items
       if (!items) return
 
-      const pastedFiles: File[] = []
+      const pastedFiles = []
       for (let i = 0; i < items.length; i++) {
         const item = items[i]
         if (item.type.startsWith('image/')) {
@@ -115,13 +110,13 @@ export default function LandingPage({ onGenerationComplete, showNotification }: 
     return `${selectedFiles.length} files selected`
   }, [selectedFiles])
 
-  const handleFiles = (files: FileList | null) => {
+  const handleFiles = (files) => {
     if (!files || files.length === 0) return
     const nextFiles = Array.from(files).filter((file) => file.type.startsWith('image/'))
     setSelectedFiles(nextFiles)
   }
 
-  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = (event) => {
     event.preventDefault()
     setIsDragging(false)
     handleFiles(event.dataTransfer.files)
@@ -173,7 +168,7 @@ export default function LandingPage({ onGenerationComplete, showNotification }: 
     if (inputRef.current) inputRef.current.value = ''
   }
 
-  const handleRemoveFile = (indexToRemove: number) => {
+  const handleRemoveFile = (indexToRemove) => {
     setSelectedFiles((currentFiles) => currentFiles.filter((_, index) => index !== indexToRemove))
   }
 

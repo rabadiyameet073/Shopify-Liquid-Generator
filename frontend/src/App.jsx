@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react'
 import LandingPage from './pages/LandingPage'
-// @ts-ignore
 import Ide from './pages/ide'
 
 function App() {
-  const [view, setView] = useState<'upload' | 'ide'>('upload')
-  const [notification, setNotification] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const [view, setView] = useState('upload')
+  const [notification, setNotification] = useState(null)
 
   useEffect(() => {
     if (notification) {
@@ -16,7 +15,7 @@ function App() {
     }
   }, [notification])
 
-  const showNotification = (message: string, type: 'success' | 'error') => {
+  const showNotification = (message, type) => {
     setNotification({ message, type })
   }
 
