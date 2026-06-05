@@ -153,38 +153,18 @@ async def _gemini_code_patch(
         editor_suffix=_EDITOR_CODE_SUFFIX,
     )
 
-    total_in = 0
-    total_out = 0
-    last_text = ""
+    response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(formatted_messages))
+    response_text = extract_text_content(response.content).strip()
+    total_in, total_out = extract_token_usage(response)
 
-    for attempt in range(2):
-        response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(formatted_messages))
-        response_text = extract_text_content(response.content).strip()
-        last_text = response_text
-        in_tok, out_tok = extract_token_usage(response)
-        total_in += in_tok
-        total_out += out_tok
+    updated = _parse_files_from_response(response_text)
+    if not updated:
+        updated = _parse_json_patch(response_text) or {}
 
-        updated = _parse_files_from_response(response_text)
-        if not updated:
-            updated = _parse_json_patch(response_text) or {}
+    if not updated:
+        print(f"[CHAT GEMINI] Warning: No files parsed in the single Gemini response. Snippet: {response_text[:500]}")
 
-        if updated:
-            return updated, total_in, total_out
-
-        if attempt == 0:
-            formatted_messages = list(formatted_messages) + [
-                HumanMessage(
-                    content=(
-                        "Your reply did not include parseable file blocks. "
-                        "Reply again with fenced blocks only — exact paths like "
-                        "```sections/name.liquid``` and ```assets/section-name.css```."
-                    )
-                )
-            ]
-
-    print(f"[CHAT GEMINI] No files parsed. Snippet: {last_text[:500]}")
-    return {}, total_in, total_out
+    return updated, total_in, total_out
 
 
 async def modify_code_with_chat(
