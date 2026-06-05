@@ -21,36 +21,70 @@ const STEPS = [
   "VALIDATING STANDARDS..."
 ]
 
-export default function LoadingAnimation({ onComplete }) {
+export default function LoadingAnimation({ onComplete, currentWsStep = 'init' }) {
   const [progress, setProgress] = useState(0)
-  const [currentStage, setCurrentStage] = useState(0)
   const [currentStep, setCurrentStep] = useState(0)
   const [bottomToggle, setBottomToggle] = useState(true)
 
-  // 1. Overall 25-second progress bar & complete trigger
+  const STEP_CONFIG = {
+    'init': { target: 10, durationMs: 2500 },
+    'image_desc': { target: 28, durationMs: 6000 },
+    'tags': { target: 40, durationMs: 3000 },
+    'vector_fetch': { target: 52, durationMs: 4000 },
+    'code_gen': { target: 82, durationMs: 16000 },
+    'packaging': { target: 95, durationMs: 3500 },
+    'complete': { target: 100, durationMs: 800 },
+    'error': { target: 100, durationMs: 500 },
+  };
+
+  // 1. Overall progress bar & complete trigger driven by WebSocket step
   useEffect(() => {
+    const config = STEP_CONFIG[currentWsStep] || STEP_CONFIG['init'];
+    const intervalMs = 100;
+    const targetVal = config.target;
+    
     const progressInterval = setInterval(() => {
       setProgress((prev) => {
-        if (prev >= 25) {
-          clearInterval(progressInterval)
-          if (onComplete) onComplete()
-          return 25;
+        if (prev >= 100) {
+          clearInterval(progressInterval);
+          if (onComplete) onComplete();
+          return 100;
         }
-        return prev + 0.1
-      })
-    }, 100)
 
-    return () => clearInterval(progressInterval)
-  }, [onComplete])
+        if (currentWsStep === 'complete') {
+          // Fill up to 100% quickly
+          const nextVal = prev + 1.5;
+          if (nextVal >= 100) {
+            clearInterval(progressInterval);
+            if (onComplete) onComplete();
+            return 100;
+          }
+          return nextVal;
+        }
 
-  // 2. Cycle through the 8 stages (25 seconds / 8 stages = ~3.12s per stage)
-  useEffect(() => {
-    const stageInterval = setInterval(() => {
-      setCurrentStage((prev) => (prev + 1) % STAGES.length)
-    }, 3125)
+        if (prev < targetVal) {
+          // Calculate step size to span the distance over durationMs smoothly
+          const totalSteps = config.durationMs / intervalMs;
+          const stepSize = Math.max(0.05, (targetVal - prev) / (totalSteps * 0.6));
+          return Math.min(targetVal, prev + stepSize);
+        } else {
+          // Slow crawl if we hit the step target before WS moves to next step
+          if (prev < targetVal + 4 && prev < 99) {
+            return prev + 0.03;
+          }
+          return prev;
+        }
+      });
+    }, intervalMs);
 
-    return () => clearInterval(stageInterval)
-  }, [])
+    return () => clearInterval(progressInterval);
+  }, [currentWsStep, onComplete]);
+
+  // Compute stage based on progress (0 to 100) mapped to 8 stages
+  const currentStage = Math.min(
+    STAGES.length - 1,
+    Math.floor((progress / 100) * STAGES.length)
+  );
 
   // 3. Cycle glitch status steps
   useEffect(() => {
@@ -293,10 +327,10 @@ export default function LoadingAnimation({ onComplete }) {
       <div className="compiler-progress-container">
         <div className="progress-bar-label">
           <span>PROGRESS</span>
-          <span>{Math.round((progress / 25) * 100)}%</span>
+          <span>{Math.round(progress)}%</span>
         </div>
         <div className="progress-bar-track">
-          <div className="progress-bar-fill" style={{ width: `${(progress / 25) * 100}%` }}></div>
+          <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
         </div>
       </div>
 
