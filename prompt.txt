@@ -1,0 +1,6 @@
+now made thing like whenever user add porp and image of section and and click in genrate theen using system propt and accoridng system propt code is genrated adn make liquid file cssadn js if needed and after that this 3 file make zip and add in download buton in history in landing page and in gerated folder or genrated storage are which is immutable thiszip stores and also this 3 file go in ide page vscode desing in open this file adn there i need to editthat file see previe adn all
+
+also in edit this file side give one chatbord create using langchanin chatmodel adn accrding instructino that model change do changes in code and give upper side save option whenever user click after do his all changes then create zip and store in langin page uplod button adn muttable zip storage part take diffrence adn do vectorembedding and train model and after that using edit ioption open this vs code again 
+whenever job id and all created then make sure all tjins store in databse and all and all things make connectd and all genrate tag using embeding make chunk and hig relvent word name maek tag name like hero ,laoder ,section of that and all adalso 
+
+make sure now all things make dynamic not static data any more and also image description genration using image and systm proptthings setup also do 
