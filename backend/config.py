@@ -29,8 +29,8 @@ class Settings:
     IMAGE_DESC_PROVIDER: str = os.getenv("IMAGE_DESC_PROVIDER", "huggingface")
     IMAGE_DESC_MODEL: str = os.getenv("IMAGE_DESC_MODEL", "Salesforce/blip2-opt-2.7b")
 
-    CODE_GEN_PROVIDER: str = os.getenv("CODE_GEN_PROVIDER", "google")
-    CODE_GEN_MODEL: str = os.getenv("CODE_GEN_MODEL", "gemini-2.5-pro")
+    CODE_GEN_PROVIDER: str = os.getenv("CODE_GEN_PROVIDER", "openai")
+    CODE_GEN_MODEL: str = os.getenv("CODE_GEN_MODEL", "gpt-4o")
 
     EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "huggingface")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
@@ -41,7 +41,7 @@ class Settings:
         "EDITOR_CHAT_MODEL",
         "HuggingFaceH4/zephyr-7b-beta",
     )
-    EDITOR_CODE_PROVIDER: str = os.getenv("EDITOR_CODE_PROVIDER", "google")
+    EDITOR_CODE_PROVIDER: str = os.getenv("EDITOR_CODE_PROVIDER", "openai")
     EDITOR_CODE_MODEL: str = os.getenv("EDITOR_CODE_MODEL", "")  # empty → CODE_GEN_MODEL
 
     # ── Vector Database ──
@@ -98,6 +98,13 @@ class Settings:
         )
         if uses_google and not self.GEMINI_API_KEY:
             missing.append("GEMINI_API_KEY (required when using Google/Gemini providers)")
+
+        uses_openai = (
+            self.CODE_GEN_PROVIDER.strip().lower() == "openai"
+            or self.EDITOR_CODE_PROVIDER.strip().lower() == "openai"
+        )
+        if uses_openai and (not self.OPENAI_API_KEY or self.OPENAI_API_KEY in ("", "sk-...", "your-key-here")):
+            missing.append("OPENAI_API_KEY (required when using OpenAI for code generation)")
         
         uses_hf = (
             self.IMAGE_DESC_PROVIDER.strip().lower() in ("huggingface", "hf")
