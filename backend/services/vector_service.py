@@ -7,15 +7,19 @@ from langchain_community.vectorstores import PGVector
 from langchain_core.documents import Document
 
 _vector_store = None
+_vector_store_failed = False
 
-def _get_vector_store() -> PGVector:
-    """Lazy initialization of LangChain PGVector store."""
-    global _vector_store
+
+def _get_vector_store() -> PGVector | None:
+    """Lazy initialization of LangChain PGVector store. Returns None if unavailable."""
+    global _vector_store, _vector_store_failed
+    if _vector_store_failed:
+        return None
     if _vector_store is not None:
         return _vector_store
-        
+
     embeddings = LLMFactory.get_embeddings(settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL)
-    
+
     try:
         _vector_store = PGVector(
             connection_string=settings.DATABASE_URL,
@@ -23,19 +27,22 @@ def _get_vector_store() -> PGVector:
             collection_name=settings.PGVECTOR_COLLECTION_NAME,
         )
     except Exception as e:
-        print(f"[ERROR] Failed to initialize PGVector store: {e}")
-        print("Please ensure your PostgreSQL database is running and has the 'vector' extension enabled.")
-        raise e
-        
+        _vector_store_failed = True
+        print(f"[VECTOR] PGVector unavailable (generation continues without RAG): {e}")
+        return None
+
     return _vector_store
 
 def _count_tokens(text: str, model: str = "text-embedding-3-small") -> int:
-    """Helper to count tokens using tiktoken (fallback to approx char count)."""
+    """Helper to count tokens using tiktoken (fallback to approx char count).
+    HuggingFace models are not known to tiktoken, so we always fall back for those."""
     try:
+        # tiktoken only knows OpenAI/Google models; HF models will hit the except branch
         encoding = tiktoken.encoding_for_model(model)
         return len(encoding.encode(text))
     except Exception:
-        return len(text) // 4
+        # Approximate: ~4 chars per token for most models
+        return max(len(text) // 4, 1)
 
 async def embed_text(text: str) -> Tuple[list[float], int]:
     """
@@ -49,34 +56,52 @@ async def embed_text(text: str) -> Tuple[list[float], int]:
     tokens = _count_tokens(text, settings.EMBEDDING_MODEL)
     return vector, tokens
 
+async def embed_and_store_chunk(
+    chunk_text: str,
+    job_id: str,
+    tags: list[str],
+    improvement_notes: str,
+) -> tuple[int, list[float]]:
+    """Embed a single improvement chunk and store in PGVector."""
+    return await embed_and_store(chunk_text, job_id, tags, improvement_notes)
+
+
 async def embed_and_store(
-    diff_text: str, 
-    job_id: str, 
-    tags: list[str], 
-    improvement_notes: str
-) -> int:
+    diff_text: str,
+    job_id: str,
+    tags: list[str],
+    improvement_notes: str,
+) -> tuple[int, list[float]]:
     """
-    Embeds the diff text and stores it in PGVector using LangChain.
+    Embeds the diff text once and stores it in PGVector.
     Returns:
-        input_tokens used for embedding
+        (input_tokens, embedding_vector)
     """
+    vector, tokens = await embed_text(diff_text)
     vector_store = _get_vector_store()
-    
-    doc = Document(
-        page_content=diff_text,
-        metadata={
-            "job_id": job_id,
-            "tags": tags,
-            "improvement_notes": improvement_notes,
-            "diff_text": diff_text
-        }
-    )
-    
-    # Store document under a unique random ID
+    if vector_store is None:
+        return tokens, vector
+
+    metadata = {
+        "job_id": job_id,
+        "tags": tags,
+        "improvement_notes": improvement_notes,
+        "diff_text": diff_text,
+    }
     doc_id = str(uuid.uuid4())
-    vector_store.add_documents([doc], ids=[doc_id])
-    
-    return _count_tokens(diff_text, settings.EMBEDDING_MODEL)
+    try:
+        vector_store.add_embeddings(
+            texts=[diff_text],
+            embeddings=[vector],
+            metadatas=[metadata],
+            ids=[doc_id],
+        )
+    except Exception as e:
+        print(f"[VECTOR] add_embeddings failed, falling back to add_documents: {e}")
+        doc = Document(page_content=diff_text, metadata=metadata)
+        vector_store.add_documents([doc], ids=[doc_id])
+
+    return tokens, vector
 
 async def fetch_context(text: str, tags: list[str] = None, top_k: int = 3) -> Tuple[str, int]:
     """
@@ -85,14 +110,23 @@ async def fetch_context(text: str, tags: list[str] = None, top_k: int = 3) -> Tu
         (context_string, input_tokens)
     """
     vector_store = _get_vector_store()
-    
-    # Setup optional metadata filters
-    search_filter = None
-    if tags:
-        search_filter = {"tags": {"$in": tags}}
-        
-    # Query vector store
-    docs = vector_store.similarity_search(text, k=top_k, filter=search_filter)
+    if vector_store is None:
+        return "", _count_tokens(text, settings.EMBEDDING_MODEL)
+
+    docs = []
+    try:
+        if tags:
+            docs = vector_store.similarity_search(
+                text, k=top_k, filter={"tags": {"$in": tags}}
+            )
+        else:
+            docs = vector_store.similarity_search(text, k=top_k)
+    except Exception:
+        try:
+            docs = vector_store.similarity_search(text, k=top_k)
+        except Exception as e:
+            print(f"[VECTOR] similarity_search failed: {e}")
+            docs = []
     
     if not docs:
         return "", _count_tokens(text, settings.EMBEDDING_MODEL)
