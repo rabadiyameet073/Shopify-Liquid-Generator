@@ -37,10 +37,39 @@ PRICING = {
         "input": 0.00125 / 1000,
         "output": 0.005 / 1000,
     },
+    "gemini-2.5-flash": {
+        "input": 0.000075 / 1000,
+        "output": 0.00030 / 1000,
+    },
+    "gemini-2.5-pro": {
+        "input": 0.00125 / 1000,
+        "output": 0.005 / 1000,
+    },
+    "gemini-embedding-2": {
+        "input": 0.00002 / 1000,
+        "output": 0.0,
+    },
     "text-embedding-004": {
         "input": 0.00002 / 1000,
         "output": 0.0,
-    }
+    },
+    "models/text-embedding-004": {
+        "input": 0.00002 / 1000,
+        "output": 0.0,
+    },
+    # HuggingFace free-tier models (no cost)
+    "sentence-transformers/all-MiniLM-L6-v2": {
+        "input": 0.0,
+        "output": 0.0,
+    },
+    "Salesforce/blip2-opt-2.7b": {
+        "input": 0.0,
+        "output": 0.0,
+    },
+    "HuggingFaceH4/zephyr-7b-beta": {
+        "input": 0.0,
+        "output": 0.0,
+    },
 }
 
 
