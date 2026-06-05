@@ -250,13 +250,13 @@ async def run_generation_pipeline(
             err_text = str(e)
             friendly = err_text
             lower = err_text.lower()
-            if "429" in err_text or "quota" in lower or "resourceexhausted" in lower:
+            if "429" in err_text or "quota" in lower or "resourceexhausted" in lower or "rate_limit" in lower or "rate limit" in lower:
                 friendly = (
-                    "Gemini API quota exceeded. Wait a minute and retry, or use a paid API key. "
-                    "Free tier limits requests per day per model (see ai.google.dev/rate-limits)."
+                    f"Generation failed: API rate limit or quota exceeded for {settings.CODE_GEN_PROVIDER}/{settings.CODE_GEN_MODEL}. "
+                    "Wait a minute and retry, or check your API key billing/quota."
                 )
-            elif "gemini_api_key" in lower or "api key" in lower:
-                friendly = "GEMINI_API_KEY is missing or invalid. Set it in your .env file."
+            elif "api key" in lower or "api_key" in lower or "authentication" in lower:
+                friendly = f"API key for {settings.CODE_GEN_PROVIDER} is missing or invalid. Check your .env file."
 
             db.query(Job).filter(Job.job_id == job_id).update({
                 Job.status: "failed",
