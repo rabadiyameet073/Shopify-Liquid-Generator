@@ -146,29 +146,11 @@ Please generate the complete codebase from the structured description and user i
 
     has_liquid = any(k.endswith(".liquid") for k in files_dict)
     if not has_liquid:
-        retry_messages = list(formatted_messages) + [
-            HumanMessage(
-                content=(
-                    "Your previous reply did not include parseable file blocks. "
-                    "Reply again with ONLY fenced code blocks. Each block's first line must be the "
-                    "exact path, e.g. ```sections/hero.liquid``` and ```assets/hero.css```. "
-                    "Include sections/*.liquid, assets/*.css, and schema/*.json at minimum."
-                )
-            )
-        ]
-        retry_response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(retry_messages))
-        response_text = extract_text_content(retry_response.content)
-        retry_in, retry_out = extract_token_usage(retry_response)
-        input_tokens += retry_in
-        output_tokens += retry_out
-        files_dict = _parse_files_from_response(response_text)
-        has_liquid = any(k.endswith(".liquid") for k in files_dict)
-        if not has_liquid:
-            snippet = (response_text or "")[:800]
-            print(
-                "[CODE_GEN] No .liquid files after retry. Response snippet:\n"
-                f"{snippet}"
-            )
+        snippet = (response_text or "")[:800]
+        print(
+            "[CODE_GEN] Warning: No .liquid files found in the single Gemini response. Snippet:\n"
+            f"{snippet}"
+        )
 
     # Write meta files if missing
     if "meta/description.md" not in files_dict:
