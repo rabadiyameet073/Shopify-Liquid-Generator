@@ -23,16 +23,26 @@ class Settings:
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+    HUGGINGFACE_API_KEY: str = os.getenv("HUGGINGFACE_API_KEY", "")
 
     # ── LangChain Dynamic Model Selection ──
-    IMAGE_DESC_PROVIDER: str = os.getenv("IMAGE_DESC_PROVIDER", "google")
-    IMAGE_DESC_MODEL: str = os.getenv("IMAGE_DESC_MODEL", "gemini-1.5-flash")
+    IMAGE_DESC_PROVIDER: str = os.getenv("IMAGE_DESC_PROVIDER", "huggingface")
+    IMAGE_DESC_MODEL: str = os.getenv("IMAGE_DESC_MODEL", "Salesforce/blip2-opt-2.7b")
 
-    CODE_GEN_PROVIDER: str = os.getenv("CODE_GEN_PROVIDER", "anthropic")
-    CODE_GEN_MODEL: str = os.getenv("CODE_GEN_MODEL", "claude-sonnet-4-20250514")
+    CODE_GEN_PROVIDER: str = os.getenv("CODE_GEN_PROVIDER", "google")
+    CODE_GEN_MODEL: str = os.getenv("CODE_GEN_MODEL", "gemini-2.5-pro")
 
-    EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "openai")
-    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+    EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "huggingface")
+    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+
+    # IDE side chat: Hugging Face (free tier) for conversational reply; Gemini for code edits
+    EDITOR_CHAT_PROVIDER: str = os.getenv("EDITOR_CHAT_PROVIDER", "huggingface")
+    EDITOR_CHAT_MODEL: str = os.getenv(
+        "EDITOR_CHAT_MODEL",
+        "HuggingFaceH4/zephyr-7b-beta",
+    )
+    EDITOR_CODE_PROVIDER: str = os.getenv("EDITOR_CODE_PROVIDER", "google")
+    EDITOR_CODE_MODEL: str = os.getenv("EDITOR_CODE_MODEL", "")  # empty → CODE_GEN_MODEL
 
     # ── Vector Database ──
     PGVECTOR_COLLECTION_NAME: str = os.getenv("PGVECTOR_COLLECTION_NAME", "liquid_improvements")
@@ -62,13 +72,62 @@ class Settings:
 
     def validate(self) -> list[str]:
         """Validate required settings. Returns list of missing variable names."""
-        # TODO: Check each required key and return missing ones
-        pass
+        missing = []
+        
+        # At least one AI provider must be configured
+        has_any_ai_key = False
+        
+        if self.GEMINI_API_KEY and self.GEMINI_API_KEY not in ("", "your-key-here", "your-gemini-api-key"):
+            has_any_ai_key = True
+        if self.HUGGINGFACE_API_KEY and self.HUGGINGFACE_API_KEY not in ("", "hf_...", "your-huggingface-token"):
+            has_any_ai_key = True
+        if self.OPENAI_API_KEY and self.OPENAI_API_KEY not in ("", "sk-...", "your-key-here"):
+            has_any_ai_key = True
+        if self.ANTHROPIC_API_KEY and self.ANTHROPIC_API_KEY not in ("", "sk-ant-...", "your-key-here"):
+            has_any_ai_key = True
+        
+        if not has_any_ai_key:
+            missing.append("AI_API_KEY (at least one of GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY)")
+        
+        # Check provider-specific keys based on configured providers
+        uses_google = (
+            self.IMAGE_DESC_PROVIDER.strip().lower() in ("google", "gemini")
+            or self.CODE_GEN_PROVIDER.strip().lower() in ("google", "gemini")
+            or self.EMBEDDING_PROVIDER.strip().lower() in ("google", "gemini")
+            or self.EDITOR_CODE_PROVIDER.strip().lower() in ("google", "gemini")
+        )
+        if uses_google and not self.GEMINI_API_KEY:
+            missing.append("GEMINI_API_KEY (required when using Google/Gemini providers)")
+        
+        uses_hf = (
+            self.IMAGE_DESC_PROVIDER.strip().lower() in ("huggingface", "hf")
+            or self.EMBEDDING_PROVIDER.strip().lower() in ("huggingface", "hf")
+            or self.EDITOR_CHAT_PROVIDER.strip().lower() in ("huggingface", "hf")
+        )
+        if uses_hf and (not self.HUGGINGFACE_API_KEY or self.HUGGINGFACE_API_KEY in ("", "hf_...", "hf_your-huggingface-token")):
+            missing.append("HUGGINGFACE_API_KEY (required when using HuggingFace providers)")
+        
+        if self.CODE_GEN_PROVIDER == "anthropic" and (not self.ANTHROPIC_API_KEY or self.ANTHROPIC_API_KEY == "sk-ant-..."):
+            missing.append("ANTHROPIC_API_KEY (required for CODE_GEN_PROVIDER=anthropic)")
+        if self.CODE_GEN_PROVIDER == "openai" and (not self.OPENAI_API_KEY or self.OPENAI_API_KEY == "sk-..."):
+            missing.append("OPENAI_API_KEY (required for CODE_GEN_PROVIDER=openai)")
+        
+        # Database URL (always required)
+        if not self.DATABASE_URL or self.DATABASE_URL == "postgresql+pg8000://user:password@localhost:5432/liquid_gen":
+            missing.append("DATABASE_URL")
+        
+        return missing
 
     def validate_or_warn(self) -> None:
         """Print warnings for missing config but don't crash."""
-        # TODO: Call validate() and print warnings
-        pass
+        missing = self.validate()
+        if missing:
+            print("\n[CONFIG WARNING] The following settings are missing or use placeholder values:")
+            for var in missing:
+                print(f"   * {var}")
+            print("   -> Update your .env file to fix these.\n")
+        else:
+            print("[CONFIG OK] All required settings are configured.")
 
 
 settings = Settings()
