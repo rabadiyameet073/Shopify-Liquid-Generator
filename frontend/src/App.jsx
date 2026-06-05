@@ -4,6 +4,7 @@ import Ide from './pages/ide'
 
 function App() {
   const [view, setView] = useState('upload')
+  const [jobId, setJobId] = useState(null)
   const [notification, setNotification] = useState(null)
 
   useEffect(() => {
@@ -31,10 +32,20 @@ function App() {
         </div>
       )}
       {view === 'ide' ? (
-        <Ide />
+        <Ide 
+          jobId={jobId} 
+          onBackToLanding={() => {
+            setView('upload')
+            setJobId(null)
+          }} 
+          showNotification={showNotification} 
+        />
       ) : (
         <LandingPage 
-          onGenerationComplete={() => setView('ide')} 
+          onGenerationComplete={(id) => {
+            setJobId(id)
+            setView('ide')
+          }} 
           showNotification={showNotification} 
         />
       )}
@@ -43,4 +54,3 @@ function App() {
 }
 
 export default App
-
