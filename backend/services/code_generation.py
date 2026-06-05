@@ -1,67 +1,82 @@
-import os
 import re
 import json
 from typing import Dict, Tuple
 from config import settings
 from services.llm_factory import LLMFactory
+from services.llm_retry import invoke_with_rate_limit_retry
+from services.llm_utils import extract_text_content, extract_token_usage
+from services.prompt_loader import load_master_prompt
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.messages import HumanMessage
 
-_prompt_cache: Dict[str, str] = {}
+_CODEGEN_HUMAN_SUFFIX = """
+Apply EVERY rule in the system prompt (CRITICAL RULES, FILE STRUCTURE, OUTPUT FORMAT, CONNECTION CHECKLIST).
+Do not skip the 8px grid, px-only units, no <h1>, no underscores in class names, and all schema rules.
+
+Output each file as its own fenced code block with the exact path on the first line, for example:
+```sections/hero-banner.liquid
+...content...
+```
+```assets/section-hero-banner.css
+...content...
+```
+```schema/hero-banner.json
+...content...
+```
+
+Include at minimum: sections/*.liquid, assets/*.css, and schema/*.json (plus assets/*.js only if required).
+"""
+
 
 def _load_system_prompt(version: str) -> str:
-    """Load and cache the system prompt file from the backend/prompts directory."""
-    if version in _prompt_cache:
-        return _prompt_cache[version]
-        
-    prompt_path = os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "prompts",
-        f"shopify-liquid-master-prompt-{version}.md"
-    )
-    if not os.path.exists(prompt_path):
-        # Fall back to using underscores in name if hyphenated version doesn't exist
-        prompt_path = os.path.join(
-            os.path.dirname(__file__),
-            "..",
-            "prompts",
-            f"shopify-liquid-master-prompt-{version.replace('.', '_')}.md"
-        )
-        
-    if os.path.exists(prompt_path):
-        with open(prompt_path, "r", encoding="utf-8") as f:
-            content = f.read()
-            _prompt_cache[version] = content
-            return content
-            
-    return "You are a senior Shopify Liquid developer. Generate clean, modular Shopify theme files."
+    """Load shopify-liquid-master-prompt from backend/prompts."""
+    return load_master_prompt(version)
+
+def _is_file_path(label: str) -> bool:
+    """True if a code-fence label looks like a project file path."""
+    label = label.strip().lower()
+    if label in ("liquid", "css", "js", "json", "html", "markdown", "md", "txt", "javascript"):
+        return False
+    return "/" in label or label.endswith((".liquid", ".css", ".js", ".json", ".md"))
+
 
 def _parse_files_from_response(response_text: str) -> dict[str, str]:
     """
-    Parses files out of the markdown response.
-    Expects format:
-    ```[filepath]
-    file content
-    ```
+    Parse generated files from LLM output (fenced paths, FILE markers, headings).
     """
-    files = {}
-    # Pattern to match code blocks with path headers
-    pattern = re.compile(r"```([a-zA-Z0-9_\-\.\/]+)\n(.*?)\n```", re.DOTALL)
-    matches = pattern.findall(response_text)
-    
-    for filename, content in matches:
-        filename_clean = filename.strip()
-        # Ignore common language specifiers that are not paths
-        if "/" in filename_clean or "." in filename_clean:
-            files[filename_clean] = content.strip()
-            
-    # Support alternative format [FILE: filepath]
-    alt_pattern = re.compile(r"\[FILE:\s*([a-zA-Z0-9_\-\.\/]+)\]\n```[a-zA-Z0-9]*\n(.*?)\n```", re.DOTALL)
-    alt_matches = alt_pattern.findall(response_text)
-    for filename, content in alt_matches:
-        filename_clean = filename.strip()
-        files[filename_clean] = content.strip()
-        
+    files: dict[str, str] = {}
+
+    # ```sections/foo.liquid\n...\n```
+    pattern = re.compile(r"```([^\n`]+)\n(.*?)```", re.DOTALL)
+    for label, content in pattern.findall(response_text):
+        label_clean = label.strip()
+        if _is_file_path(label_clean):
+            files[label_clean] = content.strip()
+
+    # [FILE: sections/foo.liquid] + fence
+    alt_pattern = re.compile(
+        r"\[FILE:\s*([a-zA-Z0-9_\-\.\/]+)\]\s*\n```[a-zA-Z0-9]*\n(.*?)```",
+        re.DOTALL,
+    )
+    for filename, content in alt_pattern.findall(response_text):
+        files[filename.strip()] = content.strip()
+
+    # ### sections/foo.liquid
+    heading_pattern = re.compile(
+        r"#{1,3}\s*([a-zA-Z0-9_\-\.\/]+\.(?:liquid|css|js|json|md))\s*\n+```[a-zA-Z0-9]*\n(.*?)```",
+        re.DOTALL,
+    )
+    for filename, content in heading_pattern.findall(response_text):
+        files[filename.strip()] = content.strip()
+
+    # Bare path line immediately before a fence
+    line_path_pattern = re.compile(
+        r"(?:^|\n)(sections/[^\n]+\.liquid|assets/[^\n]+\.(?:css|js)|schema/[^\n]+\.json|meta/[^\n]+\.(?:json|md))\s*\n+```[a-zA-Z0-9]*\n(.*?)```",
+        re.DOTALL,
+    )
+    for filename, content in line_path_pattern.findall(response_text):
+        files[filename.strip()] = content.strip()
+
     return files
 
 async def generate_code(
@@ -109,7 +124,8 @@ Here is the visual and textual context for the Shopify section to build.
 ### 4. USER CUSTOMIZATION INSTRUCTIONS
 {user_prompt}
 
-Please generate the complete codebase matching the specifications and the Critical Rules. Output each file inside a separate code block labelled with the exact filename (e.g., ```sections/my-section.liquid).
+Please generate the complete codebase from the structured description and user instructions.
+{codegen_suffix}
 """)
     ])
     
@@ -118,15 +134,42 @@ Please generate the complete codebase matching the specifications and the Critic
         image_desc=image_desc,
         section_image_desc=section_image_desc or "None provided.",
         vector_context=vector_context or "No past corrections available.",
-        user_prompt=user_prompt
+        user_prompt=user_prompt,
+        codegen_suffix=_CODEGEN_HUMAN_SUFFIX,
     )
     
-    response = await llm.ainvoke(formatted_messages)
-    response_text = response.content
-    
-    # Parse output files
+    response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(formatted_messages))
+    response_text = extract_text_content(response.content)
+    input_tokens, output_tokens = extract_token_usage(response)
+
     files_dict = _parse_files_from_response(response_text)
-    
+
+    has_liquid = any(k.endswith(".liquid") for k in files_dict)
+    if not has_liquid:
+        retry_messages = list(formatted_messages) + [
+            HumanMessage(
+                content=(
+                    "Your previous reply did not include parseable file blocks. "
+                    "Reply again with ONLY fenced code blocks. Each block's first line must be the "
+                    "exact path, e.g. ```sections/hero.liquid``` and ```assets/hero.css```. "
+                    "Include sections/*.liquid, assets/*.css, and schema/*.json at minimum."
+                )
+            )
+        ]
+        retry_response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(retry_messages))
+        response_text = extract_text_content(retry_response.content)
+        retry_in, retry_out = extract_token_usage(retry_response)
+        input_tokens += retry_in
+        output_tokens += retry_out
+        files_dict = _parse_files_from_response(response_text)
+        has_liquid = any(k.endswith(".liquid") for k in files_dict)
+        if not has_liquid:
+            snippet = (response_text or "")[:800]
+            print(
+                "[CODE_GEN] No .liquid files after retry. Response snippet:\n"
+                f"{snippet}"
+            )
+
     # Write meta files if missing
     if "meta/description.md" not in files_dict:
         files_dict["meta/description.md"] = f"# Description\n{image_desc}"
@@ -140,20 +183,4 @@ Please generate the complete codebase matching the specifications and the Critic
                 tags.append(word)
         files_dict["meta/tags.json"] = json.dumps(tags)
         
-    # Extract token usage metadata from response
-    input_tokens = 0
-    output_tokens = 0
-    
-    if hasattr(response, "response_metadata") and response.response_metadata:
-        meta = response.response_metadata
-        if "token_usage" in meta:
-            input_tokens = meta["token_usage"].get("prompt_tokens", 0)
-            output_tokens = meta["token_usage"].get("completion_tokens", 0)
-        elif "usage" in meta:
-            input_tokens = meta["usage"].get("prompt_tokens", 0)
-            output_tokens = meta["usage"].get("completion_tokens", 0)
-        elif "usage_metadata" in meta:
-            input_tokens = meta["usage_metadata"].get("prompt_token_count", 0) or meta["usage_metadata"].get("input_token_count", 0) or 0
-            output_tokens = meta["usage_metadata"].get("candidates_token_count", 0) or meta["usage_metadata"].get("output_token_count", 0) or 0
-            
     return files_dict, input_tokens, output_tokens
