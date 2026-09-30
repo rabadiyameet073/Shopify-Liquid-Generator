@@ -23,7 +23,10 @@ export default function FileExplorer({
   onCreateFile,
   onCreateFolder,
   onDeleteFile,
-  onDeleteFolder
+  onDeleteFolder,
+  onRenameFile,
+  onRenameFolder,
+  showNotification
 }) {
   const [expanded, setExpanded] = useState({
     sections: true,
@@ -116,6 +119,53 @@ export default function FileExplorer({
   const handleInputKeyDown = (e) => {
     if (e.key === 'Escape') {
       cancelCreation();
+    }
+  };
+
+  // Handle copy relative path to clipboard
+  const handleCopyPathClick = (e, path) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(path)
+      .then(() => {
+        if (showNotification) {
+          showNotification(`Copied path to clipboard: ${path}`, 'success');
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to copy path: ', err);
+      });
+  };
+
+  // Handle renaming of files and folders
+  const handleRenameClick = (e, node) => {
+    e.stopPropagation();
+    const newName = window.prompt(`Rename "${node.name}" to:`, node.name);
+    if (!newName) return;
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === node.name) return;
+
+    // Construct new path relative to parent path
+    const parts = node.path.split('/');
+    parts[parts.length - 1] = trimmed;
+    const newPath = parts.join('/');
+
+    let success = false;
+    if (node.isFolder) {
+      if (onRenameFolder) {
+        success = onRenameFolder(node.path, newPath);
+      }
+    } else {
+      if (onRenameFile) {
+        success = onRenameFile(node.path, newPath);
+      }
+    }
+
+    if (success) {
+      if (showNotification) {
+        showNotification(`Renamed successfully to "${trimmed}"`, 'success');
+      }
+    } else {
+      alert(`Failed to rename. The name might already exist or the path is invalid.`);
     }
   };
 
@@ -232,19 +282,46 @@ export default function FileExplorer({
                 </span>
                 <span className="tree-folder__icon">📂</span>
                 <span className="tree-folder__name">{node.name}</span>
-                <button
-                  type="button"
-                  className="tree-item__delete"
-                  title={`Delete folder "${node.name}"`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (window.confirm(`Are you sure you want to delete folder "${node.name}" and all its contents?`)) {
-                      onDeleteFolder(node.path);
-                    }
-                  }}
-                >
-                  ✕
-                </button>
+                <div className="tree-item__actions">
+                  <button
+                    type="button"
+                    className="tree-item-action-btn"
+                    title={`Copy folder path`}
+                    onClick={(e) => handleCopyPathClick(e, node.path)}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tree-item-action-btn"
+                    title={`Rename folder "${node.name}"`}
+                    onClick={(e) => handleRenameClick(e, node)}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9"></path>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tree-item-action-btn tree-item-action-btn--delete"
+                    title={`Delete folder "${node.name}"`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (window.confirm(`Are you sure you want to delete folder "${node.name}" and all its contents?`)) {
+                        onDeleteFolder(node.path);
+                      }
+                    }}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -255,19 +332,46 @@ export default function FileExplorer({
                 {unsavedFiles.has(node.path) && (
                   <span className="tree-file__unsaved" title="Unsaved changes">●</span>
                 )}
-                <button
-                  type="button"
-                  className="tree-item__delete"
-                  title={`Delete file "${node.name}"`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (window.confirm(`Are you sure you want to delete file "${node.name}"?`)) {
-                      onDeleteFile(node.path);
-                    }
-                  }}
-                >
-                  ✕
-                </button>
+                <div className="tree-item__actions">
+                  <button
+                    type="button"
+                    className="tree-item-action-btn"
+                    title={`Copy file path`}
+                    onClick={(e) => handleCopyPathClick(e, node.path)}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tree-item-action-btn"
+                    title={`Rename file "${node.name}"`}
+                    onClick={(e) => handleRenameClick(e, node)}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 20h9"></path>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    className="tree-item-action-btn tree-item-action-btn--delete"
+                    title={`Delete file "${node.name}"`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (window.confirm(`Are you sure you want to delete file "${node.name}"?`)) {
+                        onDeleteFile(node.path);
+                      }
+                    }}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="3 6 5 6 21 6"></polyline>
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                  </button>
+                </div>
               </>
             )}
           </div>

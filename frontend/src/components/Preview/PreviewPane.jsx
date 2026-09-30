@@ -39,7 +39,8 @@ export default function PreviewPane({
       }
 
       // Find relevant files
-      const liquidPath = filePaths.find((p) => p.endsWith('.liquid')) || '';
+      const liquidPath = filePaths.find((p) => p.startsWith('sections/') && p.endsWith('.liquid')) || 
+                         filePaths.find((p) => p.endsWith('.liquid')) || '';
       const cssPath = filePaths.find((p) => p.endsWith('.css')) || '';
       const jsPath = filePaths.find((p) => p.endsWith('.js')) || '';
       const schemaPath = filePaths.find((p) => p.endsWith('.json')) || '';
@@ -93,6 +94,14 @@ export default function PreviewPane({
     }
   };
 
+  const handleOpenInNewTab = () => {
+    const newWindow = window.open();
+    if (newWindow) {
+      newWindow.document.write(renderedHtml);
+      newWindow.document.close();
+    }
+  };
+
   return (
     <div className="preview-pane" id="preview-pane">
       {/* Toolbar */}
@@ -140,6 +149,19 @@ export default function PreviewPane({
 
         {/* Actions */}
         <div className="preview-pane__actions">
+          <button
+            type="button"
+            className="preview-action-btn"
+            onClick={handleOpenInNewTab}
+            title="Open preview in a new tab"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ marginRight: '4px' }}>
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+            Open Tab
+          </button>
           <button 
             type="button"
             className="preview-action-btn" 

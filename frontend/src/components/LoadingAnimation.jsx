@@ -68,9 +68,10 @@ export default function LoadingAnimation({ onComplete, currentWsStep = 'init' })
           const stepSize = Math.max(0.05, (targetVal - prev) / (totalSteps * 0.6));
           return Math.min(targetVal, prev + stepSize);
         } else {
-          // Slow crawl if we hit the step target before WS moves to next step
-          if (prev < targetVal + 4 && prev < 99) {
-            return prev + 0.03;
+          // Asymptotic crawl: continuously creep forward without freezing or reaching 99%
+          if (prev < 99) {
+            const remaining = 99 - prev;
+            return prev + Math.max(0.002, remaining * 0.001);
           }
           return prev;
         }

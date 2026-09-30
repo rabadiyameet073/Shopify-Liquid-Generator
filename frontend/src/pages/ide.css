@@ -576,7 +576,8 @@
 .tree-item:hover {
   background-color: rgba(255,255,255,0.04);
 }
-.tree-item:hover .tree-item__delete {
+.tree-item:hover .tree-item__delete,
+.tree-item:hover .tree-item__actions {
   opacity: 1;
 }
 
@@ -637,6 +638,40 @@
   margin-left: 6px;
   font-size: 8px;
   color: var(--ide-accent);
+}
+
+.tree-item__actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: all 120ms ease;
+  z-index: 20;
+}
+.tree-item-action-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--ide-text-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.tree-item-action-btn:hover {
+  background-color: var(--ide-border-active);
+  color: var(--ide-text);
+}
+.tree-item-action-btn--delete:hover {
+  background-color: var(--ide-error-soft);
+  color: var(--ide-error);
 }
 
 .tree-item__delete {

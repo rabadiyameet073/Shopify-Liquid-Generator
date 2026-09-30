@@ -56,7 +56,7 @@ async def generate_tags(user_prompt: str, image_description: str) -> tuple[List[
     embed_calls = 0
     # 2. Use embeddings to match semantically for remaining tags
     try:
-        embeddings = LLMFactory.get_embeddings(settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL)
+        embeddings = LLMFactory.get_embeddings_resilient()
 
         text_vector = embeddings.embed_query(combined_text)
         embed_calls += 1

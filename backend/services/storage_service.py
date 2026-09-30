@@ -35,8 +35,8 @@ Helper functions:
 import os
 import shutil
 
-# Root storage directory: project_root/Storage
-STORAGE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "Storage"))
+# Root storage directory: project_root/storage
+STORAGE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "storage"))
 JOBS_DIR = os.path.join(STORAGE_ROOT, "jobs")
 
 

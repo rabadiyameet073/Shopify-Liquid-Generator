@@ -9,7 +9,17 @@ import React from 'react';
  *   - connectionStatus: "open" | "connecting" | "closed" | "error"
  *   - onBackToLanding: () => void — Switch view back to LandingPage
  */
-export default function HeaderBar({ jobLabel = 'loading...', totalCost = 0, connectionStatus = 'closed', onBackToLanding, onSave, theme = 'dark', onToggleTheme }) {
+export default function HeaderBar({ 
+  jobLabel = 'loading...', 
+  totalCost = 0, 
+  connectionStatus = 'closed', 
+  onBackToLanding, 
+  onSave, 
+  theme = 'dark', 
+  onToggleTheme,
+  showPreview = true,
+  onTogglePreview
+}) {
   const getStatusClass = () => {
     switch (connectionStatus) {
       case 'open': return 'header-bar__status--active';
@@ -66,6 +76,20 @@ export default function HeaderBar({ jobLabel = 'loading...', totalCost = 0, conn
 
       {/* Right: Save Button + Cost Ticker + Connection Status */}
       <div className="header-bar__right">
+        {onTogglePreview && (
+          <button
+            type="button"
+            className="header-bar__theme-toggle"
+            onClick={onTogglePreview}
+            title={showPreview ? 'Hide Preview Panel' : 'Show Preview Panel'}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ marginRight: '4px' }}>
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+              <line x1="12" y1="3" x2="12" y2="17" />
+            </svg>
+            {showPreview ? 'Hide Preview' : 'Show Preview'}
+          </button>
+        )}
         {onToggleTheme && (
           <button
             type="button"

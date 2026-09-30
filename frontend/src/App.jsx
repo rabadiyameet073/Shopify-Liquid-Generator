@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import LandingPage from './pages/LandingPage'
 import Ide from './pages/ide'
 
@@ -16,9 +16,9 @@ function App() {
     }
   }, [notification])
 
-  const showNotification = (message, type) => {
+  const showNotification = useCallback((message, type) => {
     setNotification({ message, type })
-  }
+  }, [])
 
   return (
     <>

@@ -36,6 +36,7 @@ def test_wrapper_call_chat_success(mock_client_class):
     res = wrapper._call("Prompt")
     assert res == "Hello from HF!"
     mock_client.chat.completions.create.assert_called_once_with(
+        model="HuggingFaceH4/zephyr-7b-beta",
         messages=[{"role": "user", "content": "Prompt"}],
         temperature=0.7,
         max_tokens=2048
@@ -103,6 +104,7 @@ async def test_huggingface_chat_reply_formatting(mock_get_chat_model):
         # Verify custom prompt formatting string was sent
         mock_llm.ainvoke.assert_called_once()
         call_arg = mock_llm.ainvoke.call_args[0][0]
-        assert isinstance(call_arg, str)
-        assert "<|system|>" in call_arg
-        assert "Make the button red" in call_arg
+        assert isinstance(call_arg, list)
+        assert len(call_arg) == 2
+        assert "Shopify theme coding assistant" in call_arg[0].content
+        assert "Make the button red" in call_arg[1].content

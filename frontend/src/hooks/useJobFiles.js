@@ -173,6 +173,104 @@ export default function useJobFiles() {
     }
   }, [files]);
 
+  // Rename a file
+  const renameFile = useCallback((oldPath, newPath) => {
+    const cleanOld = oldPath.trim();
+    const cleanNew = newPath.trim();
+    if (!cleanNew || cleanNew === cleanOld) return false;
+    if (files[cleanNew] !== undefined) return false;
+
+    setFiles((prev) => {
+      const next = { ...prev };
+      next[cleanNew] = next[cleanOld] || '';
+      delete next[cleanOld];
+      return next;
+    });
+
+    setUnsavedFiles((prev) => {
+      const next = new Set(prev);
+      if (next.has(cleanOld)) {
+        next.delete(cleanOld);
+        next.add(cleanNew);
+      }
+      return next;
+    });
+
+    setOpenFiles((prev) => prev.map((f) => (f === cleanOld ? cleanNew : f)));
+
+    setActiveFile((prev) => (prev === cleanOld ? cleanNew : prev));
+    return true;
+  }, [files]);
+
+  // Rename a folder
+  const renameFolder = useCallback((oldPath, newPath) => {
+    const cleanOld = oldPath.trim().replace(/\/+$/, '');
+    const cleanNew = newPath.trim().replace(/\/+$/, '');
+    if (!cleanNew || cleanNew === cleanOld) return false;
+
+    // Check if new path already exists
+    const exists = Object.keys(files).some((f) => f.startsWith(`${cleanNew}/`) || f === cleanNew) ||
+                   emptyFolders.some((f) => f.startsWith(`${cleanNew}/`) || f === cleanNew);
+    if (exists) return false;
+
+    setFiles((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((filePath) => {
+        if (filePath.startsWith(`${cleanOld}/`)) {
+          const relative = filePath.substring(cleanOld.length);
+          const newFilePath = `${cleanNew}${relative}`;
+          next[newFilePath] = next[filePath];
+          delete next[filePath];
+        }
+      });
+      return next;
+    });
+
+    setUnsavedFiles((prev) => {
+      const next = new Set(prev);
+      prev.forEach((filePath) => {
+        if (filePath.startsWith(`${cleanOld}/`)) {
+          const relative = filePath.substring(cleanOld.length);
+          const newFilePath = `${cleanNew}${relative}`;
+          next.delete(filePath);
+          next.add(newFilePath);
+        }
+      });
+      return next;
+    });
+
+    setOpenFiles((prev) =>
+      prev.map((filePath) => {
+        if (filePath.startsWith(`${cleanOld}/`)) {
+          const relative = filePath.substring(cleanOld.length);
+          return `${cleanNew}${relative}`;
+        }
+        return filePath;
+      })
+    );
+
+    setActiveFile((prev) => {
+      if (prev && prev.startsWith(`${cleanOld}/`)) {
+        const relative = prev.substring(cleanOld.length);
+        return `${cleanNew}${relative}`;
+      }
+      return prev;
+    });
+
+    setEmptyFolders((prev) =>
+      prev.map((f) => {
+        if (f === cleanOld) return cleanNew;
+        if (f.startsWith(`${cleanOld}/`)) {
+          const relative = f.substring(cleanOld.length);
+          return `${cleanNew}${relative}`;
+        }
+        return f;
+      })
+    );
+
+    return true;
+  }, [files, emptyFolders]);
+
   return {
     files,
     emptyFolders,
@@ -189,6 +287,8 @@ export default function useJobFiles() {
     createFile,
     deleteFile,
     deleteFolder,
-    saveToServer
+    saveToServer,
+    renameFile,
+    renameFolder
   };
 }

@@ -3,29 +3,58 @@ import tiktoken
 from typing import Tuple
 from config import settings
 from services.llm_factory import LLMFactory
-from langchain_community.vectorstores import PGVector
 from langchain_core.documents import Document
+
+# PGVector import with graceful fallback
+try:
+    from langchain_postgres import PGVector
+except ImportError:
+    PGVector = None
+    print("[VECTOR] Warning: langchain-postgres package not available. RAG features disabled.")
 
 _vector_store = None
 _vector_store_failed = False
+_active_embedding_provider = None
 
 
-def _get_vector_store() -> PGVector | None:
+def _get_vector_store() -> "PGVector | None":
     """Lazy initialization of LangChain PGVector store. Returns None if unavailable."""
-    global _vector_store, _vector_store_failed
-    if _vector_store_failed:
+    global _vector_store, _vector_store_failed, _active_embedding_provider
+    if PGVector is None or _vector_store_failed:
         return None
-    if _vector_store is not None:
+
+    desired_provider = settings.EMBEDDING_PROVIDER
+    if _vector_store is not None and _active_embedding_provider == desired_provider:
         return _vector_store
 
-    embeddings = LLMFactory.get_embeddings(settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL)
+    embeddings = LLMFactory.get_embeddings_resilient()
 
     try:
+        import urllib.parse
+        from sqlalchemy import create_engine
+        from sqlalchemy.engine import URL
+
+        raw_url_str = settings.DATABASE_URL
+        if raw_url_str.startswith("postgresql+pg8000://"):
+            raw_url_str = raw_url_str.replace("postgresql+pg8000://", "postgresql://", 1)
+
+        parsed = urllib.parse.urlsplit(raw_url_str)
+        psycopg_url = URL.create(
+            drivername="postgresql+psycopg",
+            username=parsed.username,
+            password=urllib.parse.unquote(parsed.password) if parsed.password else None,
+            host=parsed.hostname,
+            port=parsed.port,
+            database=urllib.parse.unquote(parsed.path[1:]) if parsed.path else "",
+        )
+        engine = create_engine(psycopg_url)
+
         _vector_store = PGVector(
-            connection_string=settings.DATABASE_URL,
-            embedding_function=embeddings,
+            embeddings=embeddings,
+            connection=engine,
             collection_name=settings.PGVECTOR_COLLECTION_NAME,
         )
+        _active_embedding_provider = desired_provider
     except Exception as e:
         _vector_store_failed = True
         print(f"[VECTOR] PGVector unavailable (generation continues without RAG): {e}")
@@ -50,7 +79,7 @@ async def embed_text(text: str) -> Tuple[list[float], int]:
     Returns:
         (vector, input_tokens)
     """
-    embeddings = LLMFactory.get_embeddings(settings.EMBEDDING_PROVIDER, settings.EMBEDDING_MODEL)
+    embeddings = LLMFactory.get_embeddings_resilient()
     # LangChain embed_query returns list[float]
     vector = embeddings.embed_query(text)
     tokens = _count_tokens(text, settings.EMBEDDING_MODEL)
@@ -85,6 +114,7 @@ async def embed_and_store(
     metadata = {
         "job_id": job_id,
         "tags": tags,
+        "tag": tags[0] if tags else "shopify",
         "improvement_notes": improvement_notes,
         "diff_text": diff_text,
     }
@@ -117,7 +147,7 @@ async def fetch_context(text: str, tags: list[str] = None, top_k: int = 3) -> Tu
     try:
         if tags:
             docs = vector_store.similarity_search(
-                text, k=top_k, filter={"tags": {"$in": tags}}
+                text, k=top_k, filter={"tag": {"$in": tags}}
             )
         else:
             docs = vector_store.similarity_search(text, k=top_k)

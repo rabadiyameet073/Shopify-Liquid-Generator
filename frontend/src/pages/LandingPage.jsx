@@ -80,7 +80,7 @@ export default function LandingPage({ onGenerationComplete, showNotification }) 
       if (job.status === 'failed') {
         if (showNotification) {
           showNotification(
-            job.error_message || job.description || 'Generation failed. Check GEMINI_API_KEY and API quota.',
+            job.error_message || job.description || 'Generation failed. Check your API keys in .env and retry.',
             'error'
           )
         }
@@ -250,7 +250,7 @@ export default function LandingPage({ onGenerationComplete, showNotification }) 
           setAnimationDone(false)
           if (showNotification) {
             showNotification(
-              job.error_message || job.description || 'Generation failed. Check GEMINI_API_KEY and API quota.',
+              job.error_message || job.description || 'Generation failed. Check your API keys in .env and retry.',
               'error'
             )
           }

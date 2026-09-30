@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import HeaderBar from '../components/HeaderBar/HeaderBar';
 import AgentChat from '../components/AgentChat/AgentChat';
 import CodeEditor from '../components/CodeEditor/CodeEditor';
@@ -36,7 +36,9 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
     createFile,
     deleteFile,
     deleteFolder,
-    saveToServer
+    saveToServer,
+    renameFile,
+    renameFolder
   } = useJobFiles();
 
   const {
@@ -68,10 +70,56 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
   const [sidebarWidth, setSidebarWidth] = useState(310);
   const [explorerWidth, setExplorerWidth] = useState(230);
   const [previewWidth, setPreviewWidth] = useState(450);
+  const [showPreview, setShowPreview] = useState(true);
 
   // States for proposed edits review
   const [pendingChanges, setPendingChanges] = useState(null);
   const [isDiffView, setIsDiffView] = useState(false);
+
+  // Refs to prevent duplicate WebSockets processing loops
+  const hasProcessedComplete = useRef(false);
+  const hasProcessedError = useRef(false);
+
+  // Reset completion refs when jobId changes
+  useEffect(() => {
+    hasProcessedComplete.current = false;
+    hasProcessedError.current = false;
+  }, [jobId]);
+
+  // Handle window resizing to keep editor width >= 200px
+  useEffect(() => {
+    const handleResize = () => {
+      const totalWidth = window.innerWidth;
+      const activePreviewWidth = showPreview ? previewWidth : 0;
+      const neededSpace = sidebarWidth + explorerWidth + activePreviewWidth + 200;
+      
+      if (neededSpace > totalWidth) {
+        let remaining = neededSpace - totalWidth;
+        
+        if (showPreview && previewWidth > 250) {
+          const reducePreview = Math.min(previewWidth - 250, remaining);
+          setPreviewWidth((w) => Math.max(250, w - reducePreview));
+          remaining -= reducePreview;
+        }
+        
+        if (remaining > 0 && explorerWidth > 120) {
+          const reduceExplorer = Math.min(explorerWidth - 120, remaining);
+          setExplorerWidth((w) => Math.max(120, w - reduceExplorer));
+          remaining -= reduceExplorer;
+        }
+        
+        if (remaining > 0 && sidebarWidth > 200) {
+          const reduceSidebar = Math.min(sidebarWidth - 200, remaining);
+          setSidebarWidth((w) => Math.max(200, w - reduceSidebar));
+        }
+      }
+    };
+
+    window.addEventListener('resize', handleResize);
+    handleResize();
+
+    return () => window.removeEventListener('resize', handleResize);
+  }, [sidebarWidth, explorerWidth, previewWidth, showPreview]);
 
   const previewFiles = useMemo(() => {
     if (!pendingChanges) return files;
@@ -104,15 +152,19 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
     const doDrag = (mouseMoveEvent) => {
       const deltaX = mouseMoveEvent.clientX - startX;
       let newWidth = startWidth + (panel === 'preview' ? -deltaX : deltaX);
+      const totalWidth = window.innerWidth;
       
       if (panel === 'sidebar') {
-        newWidth = Math.max(200, Math.min(600, newWidth));
+        const maxSidebar = totalWidth - explorerWidth - (showPreview ? previewWidth : 0) - 200;
+        newWidth = Math.max(200, Math.min(Math.max(200, maxSidebar), newWidth));
         setSidebarWidth(newWidth);
       } else if (panel === 'explorer') {
-        newWidth = Math.max(120, Math.min(450, newWidth));
+        const maxExplorer = totalWidth - sidebarWidth - (showPreview ? previewWidth : 0) - 200;
+        newWidth = Math.max(120, Math.min(Math.max(120, maxExplorer), newWidth));
         setExplorerWidth(newWidth);
       } else if (panel === 'preview') {
-        newWidth = Math.max(250, Math.min(800, newWidth));
+        const maxPreview = totalWidth - sidebarWidth - explorerWidth - 200;
+        newWidth = Math.max(250, Math.min(Math.max(250, maxPreview), newWidth));
         setPreviewWidth(newWidth);
       }
     };
@@ -148,7 +200,7 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
         } else if (job.status === 'failed') {
           setCurrentState(AgentStates.IDLE);
           showNotification(
-            job.error_message || job.description || 'AI generation failed. Check GEMINI_API_KEY and API quota.',
+            job.error_message || job.description || 'AI generation failed. Check your API keys in .env and retry.',
             'error'
           );
           addMessage(
@@ -222,15 +274,21 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
     }
 
     if (latestMsg.step === 'complete' && latestMsg.files) {
-      loadFiles(latestMsg.files);
-      setTotalCost(latestMsg.total_cost || 0);
-      setTotalTokens(latestMsg.total_tokens || 0);
-      handleGenerationComplete(Object.keys(latestMsg.files).length);
-      showNotification('AI Generation completed successfully!', 'success');
+      if (!hasProcessedComplete.current) {
+        hasProcessedComplete.current = true;
+        loadFiles(latestMsg.files);
+        setTotalCost(latestMsg.total_cost || 0);
+        setTotalTokens(latestMsg.total_tokens || 0);
+        handleGenerationComplete(Object.keys(latestMsg.files).length);
+        showNotification('AI Generation completed successfully!', 'success');
+      }
     } else if (latestMsg.step === 'error') {
-      setCurrentState(AgentStates.IDLE);
-      addMessage('agent', `❌ Generation failed: ${latestMsg.error || 'Unknown error'}`);
-      showNotification('Pipeline execution failed.', 'error');
+      if (!hasProcessedError.current) {
+        hasProcessedError.current = true;
+        setCurrentState(AgentStates.IDLE);
+        addMessage('agent', `❌ Generation failed: ${latestMsg.error || 'Unknown error'}`);
+        showNotification('Pipeline execution failed.', 'error');
+      }
     }
   }, [wsMessages, loadFiles, handleGenerationComplete, showNotification, setCurrentState, addMessage]);
 
@@ -308,6 +366,8 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
         onSave={() => handleSaveFile(activeFile)}
         theme={theme}
         onToggleTheme={toggleTheme}
+        showPreview={showPreview}
+        onTogglePreview={() => setShowPreview((p) => !p)}
       />
 
       {/* Main split dashboard pane */}
@@ -340,6 +400,9 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
             onCreateFolder={createFolder}
             onDeleteFile={deleteFile}
             onDeleteFolder={deleteFolder}
+            onRenameFile={renameFile}
+            onRenameFolder={renameFolder}
+            showNotification={showNotification}
           />
         </div>
 
@@ -367,17 +430,21 @@ export default function Ide({ jobId, onBackToLanding, showNotification }) {
         </div>
 
         {/* Resizer Handle 3 */}
-        <div className="resizer-handle" onMouseDown={(e) => startResizing(e, 'preview')} />
+        {showPreview && (
+          <div className="resizer-handle" onMouseDown={(e) => startResizing(e, 'preview')} />
+        )}
 
         {/* Right Side: Liquid rendered Preview pane */}
-        <div className="ide-layout__preview" style={{ width: `${previewWidth}px` }}>
-          <PreviewPane 
-            files={previewFiles}
-            onSaveToModel={() => handleSaveFile(activeFile)}
-            totalCost={totalCost}
-            totalTokens={totalTokens}
-          />
-        </div>
+        {showPreview && (
+          <div className="ide-layout__preview" style={{ width: `${previewWidth}px` }}>
+            <PreviewPane 
+              files={previewFiles}
+              onSaveToModel={() => handleSaveFile(activeFile)}
+              totalCost={totalCost}
+              totalTokens={totalTokens}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

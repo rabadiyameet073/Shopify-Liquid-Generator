@@ -4,7 +4,7 @@ Provides a unified factory to initialize LangChain Chat Models and Embeddings dy
 Supports OpenAI, Anthropic (Claude), Google Generative AI (Gemini), and Hugging Face Inference.
 
 Provider strategy:
-  - Code generation → Gemini (high quality, paid)
+  - Code generation → OpenAI (paid, high quality)
   - Embeddings → HuggingFace sentence-transformers (free tier)
   - Image description → HuggingFace vision models (free tier)
   - IDE chat → HuggingFace conversational models (free tier)
@@ -22,9 +22,12 @@ from langchain_core.embeddings import Embeddings
 from pydantic import Field
 from huggingface_hub import InferenceClient, AsyncInferenceClient
 
+# HuggingFace migrated from api-inference.huggingface.co to router.huggingface.co
+HF_ROUTER_BASE_URL = "https://router.huggingface.co/v1"
+
 
 class HuggingFaceEndpointWrapper(LLM):
-    """LangChain-compatible LLM wrapper using HuggingFace Inference API."""
+    """LangChain-compatible LLM wrapper using HuggingFace router (OpenAI-compatible chat)."""
     model_name: str
     temperature: float = 0.7
     max_tokens: int = 2048
@@ -35,28 +38,44 @@ class HuggingFaceEndpointWrapper(LLM):
         return "huggingface_hub_inference"
 
     def _call(self, prompt: str, stop=None, run_manager=None, **kwargs) -> str:
-        client = InferenceClient(model=self.model_name, token=self.huggingfacehub_api_token)
+        client = InferenceClient(
+            provider="auto",
+            api_key=self.huggingfacehub_api_token,
+            base_url=HF_ROUTER_BASE_URL,
+        )
         try:
             response = client.chat.completions.create(
+                model=self.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=self.temperature,
-                max_tokens=self.max_tokens
+                max_tokens=self.max_tokens,
             )
             return response.choices[0].message.content
         except Exception:
-            return client.text_generation(prompt, temperature=self.temperature, max_new_tokens=self.max_tokens)
+            client = InferenceClient(provider="auto", api_key=self.huggingfacehub_api_token)
+            return client.text_generation(
+                prompt, temperature=self.temperature, max_new_tokens=self.max_tokens
+            )
 
     async def _acall(self, prompt: str, stop=None, run_manager=None, **kwargs) -> str:
-        client = AsyncInferenceClient(model=self.model_name, token=self.huggingfacehub_api_token)
+        client = AsyncInferenceClient(
+            provider="auto",
+            api_key=self.huggingfacehub_api_token,
+            base_url=HF_ROUTER_BASE_URL,
+        )
         try:
             response = await client.chat.completions.create(
+                model=self.model_name,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=self.temperature,
-                max_tokens=self.max_tokens
+                max_tokens=self.max_tokens,
             )
             return response.choices[0].message.content
         except Exception:
-            return await client.text_generation(prompt, temperature=self.temperature, max_new_tokens=self.max_tokens)
+            client = AsyncInferenceClient(provider="auto", api_key=self.huggingfacehub_api_token)
+            return await client.text_generation(
+                prompt, temperature=self.temperature, max_new_tokens=self.max_tokens
+            )
 
 
 class HuggingFaceEmbeddingsWrapper(Embeddings):
@@ -65,7 +84,7 @@ class HuggingFaceEmbeddingsWrapper(Embeddings):
     def __init__(self, model_name: str, api_token: str):
         self.model_name = model_name
         self.api_token = api_token
-        self._client = InferenceClient(model=model_name, token=api_token)
+        self._client = InferenceClient(provider="auto", api_key=api_token)
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
         """Embed a list of documents using HuggingFace feature-extraction endpoint."""
@@ -157,15 +176,23 @@ class LLMFactory:
 
     @staticmethod
     def get_huggingface_chat(model_name: str, temperature: float = 0.7):
-        """Hugging Face Inference API using custom InferenceClient wrapper."""
+        """Hugging Face router chat via OpenAI-compatible API (free tier)."""
         if not settings.HUGGINGFACE_API_KEY:
             raise ValueError("HUGGINGFACE_API_KEY is not configured in settings (.env)")
 
-        return HuggingFaceEndpointWrapper(
-            model_name=model_name,
-            huggingfacehub_api_token=settings.HUGGINGFACE_API_KEY,
-            temperature=temperature
-        )
+        try:
+            return ChatOpenAI(
+                model=model_name,
+                temperature=temperature,
+                api_key=settings.HUGGINGFACE_API_KEY,
+                base_url=HF_ROUTER_BASE_URL,
+            )
+        except Exception:
+            return HuggingFaceEndpointWrapper(
+                model_name=model_name,
+                huggingfacehub_api_token=settings.HUGGINGFACE_API_KEY,
+                temperature=temperature,
+            )
 
     @staticmethod
     def get_embeddings(provider: str, model_name: str):
@@ -207,3 +234,26 @@ class LLMFactory:
             
         else:
             raise ValueError(f"Unsupported Embeddings provider: '{provider}'")
+
+    @staticmethod
+    def get_embeddings_resilient(provider: str | None = None, model_name: str | None = None):
+        """
+        Return embeddings model with graceful fallback when HuggingFace is unavailable.
+        Falls back to OpenAI text-embedding-3-small when OPENAI_API_KEY is configured.
+        """
+        provider = provider or settings.EMBEDDING_PROVIDER
+        model_name = model_name or settings.EMBEDDING_MODEL
+        try:
+            embeddings = LLMFactory.get_embeddings(provider, model_name)
+            embeddings.embed_query("healthcheck")
+            return embeddings
+        except Exception as primary_err:
+            if provider.strip().lower() in ("huggingface", "hf") and settings.OPENAI_API_KEY:
+                print(
+                    f"[LLM] HuggingFace embeddings unavailable ({primary_err}); "
+                    "falling back to OpenAI text-embedding-3-small."
+                )
+                fallback = LLMFactory.get_embeddings("openai", "text-embedding-3-small")
+                fallback.embed_query("healthcheck")
+                return fallback
+            raise

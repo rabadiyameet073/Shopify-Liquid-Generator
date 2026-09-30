@@ -11,19 +11,29 @@ env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
 env_example_path = os.path.join(os.path.dirname(__file__), "..", ".env.example")
 
 if os.path.exists(env_path):
-    load_dotenv(env_path)
+    load_dotenv(env_path, override=True)
 else:
-    load_dotenv(env_example_path)
+    load_dotenv(env_example_path, override=True)
+
+
+def _clean_env(value: str | None) -> str:
+    """Strip whitespace and inline comments from .env values."""
+    if not value:
+        return ""
+    cleaned = value.strip()
+    if " #" in cleaned:
+        cleaned = cleaned.split(" #", 1)[0].strip()
+    return cleaned
 
 
 class Settings:
     """Application settings loaded from environment variables."""
 
     # ── AI APIs ──
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
-    HUGGINGFACE_API_KEY: str = os.getenv("HUGGINGFACE_API_KEY", "")
+    GEMINI_API_KEY: str = _clean_env(os.getenv("GEMINI_API_KEY", ""))
+    OPENAI_API_KEY: str = _clean_env(os.getenv("OPENAI_API_KEY", ""))
+    ANTHROPIC_API_KEY: str = _clean_env(os.getenv("ANTHROPIC_API_KEY", ""))
+    HUGGINGFACE_API_KEY: str = _clean_env(os.getenv("HUGGINGFACE_API_KEY", ""))
 
     # ── LangChain Dynamic Model Selection ──
     IMAGE_DESC_PROVIDER: str = os.getenv("IMAGE_DESC_PROVIDER", "huggingface")
@@ -55,9 +65,7 @@ class Settings:
     S3_ENDPOINT_URL: str | None = os.getenv("S3_ENDPOINT_URL")  # For Cloudflare R2
 
     # ── Database ──
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "postgresql://user:password@localhost:5432/liquid_gen")
-    if DATABASE_URL.startswith("postgresql://"):
-        DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+pg8000://", 1)
+    DATABASE_URL: str = ""
 
     # ── Application ──
     SECRET_KEY: str = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
@@ -69,6 +77,30 @@ class Settings:
     ENABLE_COST_TRACKING: bool = os.getenv("ENABLE_COST_TRACKING", "true").lower() == "true"
     MAX_COST_PER_JOB_USD: float = float(os.getenv("MAX_COST_PER_JOB_USD", "2.00"))
     COST_ALERT_THRESHOLD_USD: float = float(os.getenv("COST_ALERT_THRESHOLD_USD", "10.00"))
+
+    def __init__(self):
+        """Initialize settings with proper DATABASE_URL driver prefix."""
+        import urllib.parse
+        raw_db_url = os.getenv("DATABASE_URL", "postgresql://user:password@localhost:5432/liquid_gen")
+        # Replace driver prefix for pg8000 compatibility
+        if raw_db_url.startswith("postgresql://"):
+            raw_db_url = raw_db_url.replace("postgresql://", "postgresql+pg8000://", 1)
+        
+        # Decode the database name (path) part of the URL because pg8000 does not auto-decode it
+        try:
+            parsed = urllib.parse.urlsplit(raw_db_url)
+            decoded_path = urllib.parse.unquote(parsed.path)
+            raw_db_url = urllib.parse.urlunsplit((
+                parsed.scheme,
+                parsed.netloc,
+                decoded_path,
+                parsed.query,
+                parsed.fragment
+            ))
+        except Exception:
+            pass
+            
+        self.DATABASE_URL = raw_db_url
 
     def validate(self) -> list[str]:
         """Validate required settings. Returns list of missing variable names."""
@@ -112,7 +144,7 @@ class Settings:
             or self.EDITOR_CHAT_PROVIDER.strip().lower() in ("huggingface", "hf")
         )
         if uses_hf and (not self.HUGGINGFACE_API_KEY or self.HUGGINGFACE_API_KEY in ("", "hf_...", "hf_your-huggingface-token")):
-            missing.append("HUGGINGFACE_API_KEY (required when using HuggingFace providers)")
+            missing.append("HUGGINGFACE_API_KEY (required when using HuggingFace providers; token needs Inference Providers permission)")
         
         if self.CODE_GEN_PROVIDER == "anthropic" and (not self.ANTHROPIC_API_KEY or self.ANTHROPIC_API_KEY == "sk-ant-..."):
             missing.append("ANTHROPIC_API_KEY (required for CODE_GEN_PROVIDER=anthropic)")
@@ -135,6 +167,19 @@ class Settings:
             print("   -> Update your .env file to fix these.\n")
         else:
             print("[CONFIG OK] All required settings are configured.")
+
+    def provider_key_hint(self, provider: str) -> str:
+        """Human-readable env var name for a provider (used in error messages)."""
+        p = provider.strip().lower()
+        if p in ("google", "gemini"):
+            return "GEMINI_API_KEY"
+        if p == "openai":
+            return "OPENAI_API_KEY"
+        if p == "anthropic":
+            return "ANTHROPIC_API_KEY"
+        if p in ("huggingface", "hf"):
+            return "HUGGINGFACE_API_KEY"
+        return f"{provider.upper()}_API_KEY"
 
 
 settings = Settings()

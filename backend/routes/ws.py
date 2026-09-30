@@ -102,9 +102,25 @@ async def _replay_job_state(job_id: str, websocket: WebSocket) -> None:
                 "replay": True,
             })
         elif job.status == "processing":
+            # Determine the likely current step based on database records
+            from models.job import JobFile, JobTag
+            
+            has_files = db.query(JobFile).filter(JobFile.job_id == job_id).first() is not None
+            has_tags = db.query(JobTag).filter(JobTag.job_id == job_id).first() is not None
+            has_desc = bool(job.image_description and job.image_description.strip())
+            
+            if has_files:
+                current_step = "packaging"
+            elif has_tags:
+                current_step = "code_gen"
+            elif has_desc:
+                current_step = "tags"
+            else:
+                current_step = "image_desc"
+
             await websocket.send_json({
-                "step": "replay",
-                "status": "processing",
+                "step": current_step,
+                "status": "in_progress",
                 "job_status": "processing",
                 "replay": True,
             })

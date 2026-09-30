@@ -12,18 +12,61 @@ Routes registered:
   - ws.router         → WS /ws/jobs/{id}/progress
 """
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import settings
+from db import Base, engine
+from models.job import Job, JobFile, JobTag, ImprovementChunk, EditorChatHistory
+from models.cost_log import CostLog
 
 from routes import generate, jobs, save_to_model, upload, cost, ws
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup / shutdown lifecycle for the FastAPI application."""
+    # ── Startup ──
+    print("\n[STARTUP] Shopify Liquid Generator v3.0 — Starting up...")
+    print(f"   Image Description: {settings.IMAGE_DESC_PROVIDER} / {settings.IMAGE_DESC_MODEL}")
+    print(f"   Code Generation:   {settings.CODE_GEN_PROVIDER} / {settings.CODE_GEN_MODEL}")
+    print(f"   Embedding:         {settings.EMBEDDING_PROVIDER} / {settings.EMBEDDING_MODEL}")
+    print(f"   IDE chat (text):   {settings.EDITOR_CHAT_PROVIDER} / {settings.EDITOR_CHAT_MODEL}")
+    editor_code_model = settings.EDITOR_CODE_MODEL or settings.CODE_GEN_MODEL
+    print(f"   IDE chat (code):   {settings.EDITOR_CODE_PROVIDER} / {editor_code_model}")
+    print(f"   System Prompt:     {settings.SYSTEM_PROMPT_VERSION}")
+    print(f"   Cost Tracking:     {'ON' if settings.ENABLE_COST_TRACKING else 'OFF'}")
+    settings.validate_or_warn()
+
+    try:
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            try:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+        Base.metadata.create_all(bind=engine)
+        print("   [DB] Database tables verified/created successfully.")
+    except Exception as db_err:
+        print(f"   [DB WARNING] Database table creation failed: {db_err}")
+        print("   [DB WARNING] App will run but DB-dependent features may fail.")
+
+    print("   Ready to accept requests.\n")
+
+    yield  # App is running
+
+    # ── Shutdown ──
+    print("\n[SHUTDOWN] Shopify Liquid Generator v3.0 — Shutting down...")
 
 
 app = FastAPI(
     title="Shopify Liquid Generator",
     description="AI-powered Shopify theme code generator — v3.0 (Gemini + LangChain + FastAPI)",
     version="3.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -47,37 +90,3 @@ app.include_router(ws.router, prefix="/ws", tags=["websocket"])
 async def health_check():
     """Health check endpoint — returns { "status": "ok" }."""
     return {"status": "ok"}
-
-
-from db import Base, engine
-from models.job import Job, JobFile, JobTag, ImprovementChunk, EditorChatHistory
-from models.cost_log import CostLog
-
-@app.on_event("startup")
-async def startup_event():
-    """Validate config and print startup message."""
-    print("\n[STARTUP] Shopify Liquid Generator v3.0 — Starting up...")
-    print(f"   Image Description: {settings.IMAGE_DESC_PROVIDER} / {settings.IMAGE_DESC_MODEL}")
-    print(f"   Code Generation:   {settings.CODE_GEN_PROVIDER} / {settings.CODE_GEN_MODEL}")
-    print(f"   Embedding:         {settings.EMBEDDING_PROVIDER} / {settings.EMBEDDING_MODEL}")
-    print(f"   IDE chat (text):   {settings.EDITOR_CHAT_PROVIDER} / {settings.EDITOR_CHAT_MODEL}")
-    editor_code_model = settings.EDITOR_CODE_MODEL or settings.CODE_GEN_MODEL
-    print(f"   IDE chat (code):   {settings.EDITOR_CODE_PROVIDER} / {editor_code_model}")
-    print(f"   System Prompt:     {settings.SYSTEM_PROMPT_VERSION}")
-    print(f"   Cost Tracking:     {'ON' if settings.ENABLE_COST_TRACKING else 'OFF'}")
-    settings.validate_or_warn()
-    
-    try:
-        from sqlalchemy import text
-        with engine.connect() as conn:
-            try:
-                conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-                conn.commit()
-            except Exception:
-                conn.rollback()
-        Base.metadata.create_all(bind=engine)
-        print("   [DB] Database tables verified/created successfully.")
-    except Exception as db_err:
-        print(f"   [DB ERROR] Database table creation failed: {db_err}")
-        
-    print("   Ready to accept requests.\n")

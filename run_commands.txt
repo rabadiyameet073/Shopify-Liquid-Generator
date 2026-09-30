@@ -1,0 +1,42 @@
+================================================================================
+ SHOPIFY LIQUID GENERATOR — COMMANDS TO RUN (FRONTEND & BACKEND)
+================================================================================
+
+--------------------------------------------------------------------------------
+1. BACKEND (FastAPI - Python) — Runs on http://localhost:8000
+--------------------------------------------------------------------------------
+Open Terminal 1 and run:
+
+# In PowerShell:
+cd d:\shopify
+.venv\Scripts\activate
+cd backend
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# Or as a single PowerShell line:
+cd d:\shopify\backend; ..\.venv\Scripts\python.exe -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# Or in Command Prompt (cmd.exe):
+cd /d d:\shopify\backend
+..\.venv\Scripts\uvicorn.exe main:app --reload --host 0.0.0.0 --port 8000
+
+
+--------------------------------------------------------------------------------
+2. FRONTEND (React + Vite) — Runs on http://localhost:5173
+--------------------------------------------------------------------------------
+Open Terminal 2 and run:
+
+# In PowerShell or CMD:
+cd d:\shopify\frontend
+npm run dev
+
+
+================================================================================
+ USEFUL URLS & ACCESS POINTS
+================================================================================
+- Frontend Web App:     http://localhost:5173
+- Backend API Root:     http://localhost:8000
+- Backend Health Check: http://localhost:8000/health
+- Swagger API Docs:     http://localhost:8000/docs
+- Alternative API Docs: http://localhost:8000/redoc
+================================================================================

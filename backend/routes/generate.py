@@ -39,6 +39,39 @@ from services import image_description, code_generation, zip_handler, storage_se
 router = APIRouter()
 
 
+def _extract_section_image_desc(image_desc: str) -> str:
+    """Pull full-section context from a combined image description markdown."""
+    if not image_desc or "## Full Section Context" not in image_desc:
+        return ""
+    parts = image_desc.split("## Full Section Context", 1)
+    if len(parts) < 2:
+        return ""
+    section_block = parts[1].split("##", 1)[0].strip()
+    return section_block
+
+
+def _friendly_pipeline_error(exc: Exception) -> str:
+    """Map pipeline exceptions to actionable user-facing messages."""
+    err_text = str(exc)
+    lower = err_text.lower()
+    if "429" in err_text or "quota" in lower or "resourceexhausted" in lower or "rate_limit" in lower or "rate limit" in lower:
+        return (
+            f"Generation failed: API rate limit or quota exceeded for "
+            f"{settings.CODE_GEN_PROVIDER}/{settings.CODE_GEN_MODEL}. "
+            "Wait a minute and retry, or check your API key billing/quota."
+        )
+    if "no parseable .liquid" in lower:
+        return (
+            f"Generation failed: the model did not return valid Shopify Liquid files. "
+            f"Check {settings.provider_key_hint(settings.CODE_GEN_PROVIDER)} and "
+            f"CODE_GEN_MODEL={settings.CODE_GEN_MODEL} in .env."
+        )
+    if "api key" in lower or "api_key" in lower or "authentication" in lower or "unauthorized" in lower:
+        key_name = settings.provider_key_hint(settings.CODE_GEN_PROVIDER)
+        return f"Generation failed: API key for {settings.CODE_GEN_PROVIDER} is missing or invalid. Check {key_name} in your .env file."
+    return f"Generation failed: {err_text}"
+
+
 async def _send_ws_progress(job_id: str, data: dict):
     """Send WebSocket progress update (safe import to avoid circular deps)."""
     try:
@@ -107,6 +140,9 @@ async def run_generation_pipeline(
             # Update job in db
             db.query(Job).filter(Job.job_id == job_id).update({Job.image_description: image_desc})
             db.commit()
+
+            if section_image_bytes:
+                section_image_desc = _extract_section_image_desc(image_desc)
 
             print(f"[PIPELINE] Step 1 done — Image described ({img_in_tokens}+{img_out_tokens} tokens, ${step_cost:.4f})")
 
@@ -180,7 +216,7 @@ async def run_generation_pipeline(
         if not has_liquid:
             raise ValueError(
                 "Code generation produced no parseable .liquid files. "
-                "Check GEMINI_API_KEY and CODE_GEN_MODEL in .env."
+                f"Check {settings.provider_key_hint(settings.CODE_GEN_PROVIDER)} and CODE_GEN_MODEL in .env."
             )
 
         print(f"[PIPELINE] Step 4 done — Code generated ({gen_in_tokens}+{gen_out_tokens} tokens, ${step_cost:.4f}), {len(files_dict)} files")
@@ -247,16 +283,7 @@ async def run_generation_pipeline(
     except Exception as e:
         traceback.print_exc()
         try:
-            err_text = str(e)
-            friendly = err_text
-            lower = err_text.lower()
-            if "429" in err_text or "quota" in lower or "resourceexhausted" in lower or "rate_limit" in lower or "rate limit" in lower:
-                friendly = (
-                    f"Generation failed: API rate limit or quota exceeded for {settings.CODE_GEN_PROVIDER}/{settings.CODE_GEN_MODEL}. "
-                    "Wait a minute and retry, or check your API key billing/quota."
-                )
-            elif "api key" in lower or "api_key" in lower or "authentication" in lower:
-                friendly = f"API key for {settings.CODE_GEN_PROVIDER} is missing or invalid. Check your .env file."
+            friendly = _friendly_pipeline_error(e)
 
             db.query(Job).filter(Job.job_id == job_id).update({
                 Job.status: "failed",

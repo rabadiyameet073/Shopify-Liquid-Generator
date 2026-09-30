@@ -83,58 +83,101 @@ async def _huggingface_describe_image(
     Use HuggingFace Inference API image-to-text for image description.
     Returns a structured markdown description wrapped around the raw caption.
     """
+    import httpx
+    from langchain_core.messages import SystemMessage, HumanMessage
+
     model_name = settings.IMAGE_DESC_MODEL
-    client = InferenceClient(model=model_name, token=settings.HUGGINGFACE_API_KEY)
+    api_key = settings.HUGGINGFACE_API_KEY
+    headers = {"Authorization": f"Bearer {api_key}"}
+    url = f"https://router.huggingface.co/hf-inference/models/{model_name}"
 
     descriptions = []
 
     # Describe component image
+    comp_desc = None
     try:
-        comp_result = client.image_to_text(component_image)
-        if hasattr(comp_result, 'generated_text'):
-            comp_desc = comp_result.generated_text
-        elif isinstance(comp_result, str):
-            comp_desc = comp_result
-        elif isinstance(comp_result, dict):
-            comp_desc = comp_result.get("generated_text", str(comp_result))
-        else:
-            comp_desc = str(comp_result)
+        async with httpx.AsyncClient() as http_client:
+            resp = await http_client.post(url, headers=headers, content=component_image, timeout=60.0)
+            if resp.status_code == 403:
+                raise ValueError(
+                    "HuggingFace API returned 403 Forbidden. "
+                    "Your Hugging Face token lacks the 'Make calls to Inference Providers' permission. "
+                    "Please create a new fine-grained token with this scope at https://huggingface.co/settings/tokens"
+                )
+            if resp.status_code != 200:
+                raise ValueError(f"HuggingFace API returned status code {resp.status_code}: {resp.text}")
+            res_json = resp.json()
+            if isinstance(res_json, list) and len(res_json) > 0:
+                comp_desc = res_json[0].get("generated_text", str(res_json))
+            elif isinstance(res_json, dict):
+                comp_desc = res_json.get("generated_text", str(res_json))
+            else:
+                comp_desc = str(res_json)
         descriptions.append(("Component Screenshot", comp_desc))
     except Exception as e:
         print(f"[IMAGE_DESC HF] Component image failed: {e}")
-        descriptions.append(("Component Screenshot", "Unable to analyze component image."))
+        raise ValueError(f"HuggingFace image description failed: {e}") from e
 
     # Describe section image if provided
+    sect_desc = None
     if section_image:
         try:
-            sect_result = client.image_to_text(section_image)
-            if hasattr(sect_result, 'generated_text'):
-                sect_desc = sect_result.generated_text
-            elif isinstance(sect_result, str):
-                sect_desc = sect_result
-            elif isinstance(sect_result, dict):
-                sect_desc = sect_result.get("generated_text", str(sect_result))
-            else:
-                sect_desc = str(sect_result)
-            descriptions.append(("Full Section Context", sect_desc))
+            async with httpx.AsyncClient() as http_client:
+                resp = await http_client.post(url, headers=headers, content=section_image, timeout=60.0)
+                if resp.status_code == 200:
+                    res_json = resp.json()
+                    if isinstance(res_json, list) and len(res_json) > 0:
+                        sect_desc = res_json[0].get("generated_text", str(res_json))
+                    elif isinstance(res_json, dict):
+                        sect_desc = res_json.get("generated_text", str(res_json))
+                    else:
+                        sect_desc = str(res_json)
+                    descriptions.append(("Full Section Context", sect_desc))
         except Exception as e:
             print(f"[IMAGE_DESC HF] Section image failed: {e}")
 
-    # Build structured markdown output
-    markdown_parts = ["# STRUCTURED IMAGE DESCRIPTION\n"]
-    markdown_parts.append(f"**Model**: {model_name} (HuggingFace Inference API)\n")
+    # Now use the HuggingFace text model to format/enrich the description based on the system prompt
+    try:
+        image_prompt = load_image_description_prompt()
+        system_content = image_prompt
+        human_content = (
+            "Here are the raw visual descriptions extracted from the Shopify section screenshot(s):\n\n"
+            f"Component image description: {comp_desc}\n"
+        )
+        if sect_desc:
+            human_content += f"Full section context: {sect_desc}\n"
+            
+        human_content += (
+            "\nBased on the above descriptions, please produce a complete, accurate "
+            "and fully structured Shopify Design Visual Analyzer description matching "
+            "the format and constraints outlined in your system instructions. "
+            "Return ONLY the structured description and no conversational headers/footers."
+        )
 
-    for title, desc in descriptions:
-        markdown_parts.append(f"## {title}\n")
-        markdown_parts.append(f"{desc}\n")
+        text_model_name = settings.EDITOR_CHAT_MODEL  # HuggingFaceH4/zephyr-7b-beta
+        chat_llm = LLMFactory.get_chat_model("huggingface", text_model_name, temperature=0.1)
+        
+        response = await chat_llm.ainvoke([
+            SystemMessage(content=system_content),
+            HumanMessage(content=human_content)
+        ])
+        description_text = extract_text_content(response.content).strip()
+    except Exception as text_err:
+        print(f"[IMAGE_DESC HF] Formatting with text model failed: {text_err}. Falling back to default format.")
+        # Build structured markdown output as fallback
+        markdown_parts = ["# STRUCTURED IMAGE DESCRIPTION\n"]
+        markdown_parts.append(f"**Model**: {model_name} (HuggingFace Inference API)\n")
 
-    markdown_parts.append("\n## Visual Elements (Auto-detected)\n")
-    markdown_parts.append("- Layout: Analyze the component structure from the description above\n")
-    markdown_parts.append("- Colors: Identify dominant colors from the visual description\n")
-    markdown_parts.append("- Typography: Standard web typography recommended\n")
-    markdown_parts.append("- Spacing: Follow 8px grid system\n")
+        for title, desc in descriptions:
+            markdown_parts.append(f"## {title}\n")
+            markdown_parts.append(f"{desc}\n")
 
-    description_text = "\n".join(markdown_parts)
+        markdown_parts.append("\n## Visual Elements (Auto-detected)\n")
+        markdown_parts.append("- Layout: Analyze the component structure from the description above\n")
+        markdown_parts.append("- Colors: Identify dominant colors from the visual description\n")
+        markdown_parts.append("- Typography: Standard web typography recommended\n")
+        markdown_parts.append("- Spacing: Follow 8px grid system\n")
+        description_text = "\n".join(markdown_parts)
 
     # Approximate token counts (HF doesn't return exact usage for image-to-text)
     input_tokens = len(component_image) // 100  # rough estimate
@@ -162,8 +205,9 @@ async def describe_image(
         (description_text, input_tokens, output_tokens)
     """
     provider = settings.IMAGE_DESC_PROVIDER.strip().lower()
+    model_name = settings.IMAGE_DESC_MODEL
 
-    # HuggingFace path: use Inference API image-to-text directly
+    # HuggingFace path: use Inference API image-to-text directly (free tier)
     if provider in ("huggingface", "hf"):
         return await _huggingface_describe_image(
             component_image,
@@ -172,10 +216,28 @@ async def describe_image(
             section_filename=section_filename,
         )
 
-    # LangChain path: Google/OpenAI/Anthropic multimodal chat models
-    model_name = settings.IMAGE_DESC_MODEL
-    llm = LLMFactory.get_chat_model(provider, model_name, temperature=0.0)
-    
+    # LangChain multimodal path with ordered fallbacks
+    vision_candidates: list[tuple[str, str]] = []
+    if provider not in ("huggingface", "hf"):
+        vision_candidates.append((provider, model_name))
+    if settings.OPENAI_API_KEY:
+        vision_candidates.append(("openai", "gpt-4o"))
+    if settings.GEMINI_API_KEY:
+        vision_candidates.append(("google", "gemini-2.5-flash"))
+
+    # Deduplicate while preserving order
+    seen: set[tuple[str, str]] = set()
+    unique_candidates = []
+    for item in vision_candidates:
+        if item not in seen:
+            seen.add(item)
+            unique_candidates.append(item)
+
+    if not unique_candidates:
+        raise ValueError(
+            "No vision provider available. Configure HUGGINGFACE_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY."
+        )
+
     image_prompt = load_image_description_prompt()
     message = _vision_message(
         image_prompt,
@@ -185,8 +247,19 @@ async def describe_image(
         section_filename=section_filename,
     )
 
-    response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke([message]))
-    description_text = extract_text_content(response.content)
-    input_tokens, output_tokens = extract_token_usage(response)
+    last_err: Exception | None = None
+    for candidate_provider, candidate_model in unique_candidates:
+        try:
+            llm = LLMFactory.get_chat_model(candidate_provider, candidate_model, temperature=0.0)
+            response = await invoke_with_rate_limit_retry(
+                lambda model=llm: model.ainvoke([message])
+            )
+            description_text = extract_text_content(response.content).strip()
+            input_tokens, output_tokens = extract_token_usage(response)
+            print(f"[IMAGE_DESC] Vision succeeded via {candidate_provider}/{candidate_model}")
+            return description_text, input_tokens, output_tokens
+        except Exception as err:
+            last_err = err
+            print(f"[IMAGE_DESC] Vision failed via {candidate_provider}/{candidate_model}: {err}")
 
-    return description_text, input_tokens, output_tokens
+    raise ValueError(f"All vision providers failed. Last error: {last_err}") from last_err

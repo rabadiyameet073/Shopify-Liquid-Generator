@@ -7,7 +7,7 @@ from services.llm_retry import invoke_with_rate_limit_retry
 from services.llm_utils import extract_text_content, extract_token_usage
 from services.prompt_loader import load_master_prompt
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 _CODEGEN_HUMAN_SUFFIX = """
 Apply EVERY rule in the system prompt (CRITICAL RULES, FILE STRUCTURE, OUTPUT FORMAT, CONNECTION CHECKLIST).
@@ -77,6 +77,33 @@ def _parse_files_from_response(response_text: str) -> dict[str, str]:
     for filename, content in line_path_pattern.findall(response_text):
         files[filename.strip()] = content.strip()
 
+    # Fallback: Closest preceding file path matching for non-standard formats
+    has_liquid = any(k.endswith(".liquid") for k in files)
+    if not files or not has_liquid:
+        path_regex = re.compile(
+            r"\b(sections/[a-zA-Z0-9_\-\./]+\.liquid|assets/[a-zA-Z0-9_\-\./]+\.(?:css|js)|schema/[a-zA-Z0-9_\-\./]+\.json|meta/[a-zA-Z0-9_\-\./]+\.(?:json|md))\b"
+        )
+        paths = []
+        for match in path_regex.finditer(response_text):
+            paths.append((match.group(1), match.end()))
+
+        fence_regex = re.compile(r"```[a-zA-Z0-9]*\n(.*?)\n```", re.DOTALL)
+        fences = []
+        for match in fence_regex.finditer(response_text):
+            fences.append((match.group(1), match.start()))
+
+        for content, fence_start in fences:
+            closest_path = None
+            closest_dist = float("inf")
+            for path_name, path_end in paths:
+                if path_end <= fence_start:
+                    dist = fence_start - path_end
+                    if dist < closest_dist:
+                        closest_dist = dist
+                        closest_path = path_name
+            if closest_path and closest_dist < 1000:
+                files[closest_path] = content.strip()
+
     return files
 
 async def generate_code(
@@ -106,9 +133,9 @@ async def generate_code(
     # Load system rules prompt
     system_prompt = _load_system_prompt(settings.SYSTEM_PROMPT_VERSION)
     
-    # Create ChatPromptTemplate
-    prompt_template = ChatPromptTemplate.from_messages([
-        ("system", system_prompt),
+    # Create Human ChatPromptTemplate and prepend static SystemMessage.
+    # This prevents LangChain from parsing Shopify/JSON braces in the system prompt.
+    human_prompt = ChatPromptTemplate.from_messages([
         ("human", """
 Here is the visual and textual context for the Shopify section to build.
 
@@ -130,7 +157,7 @@ Please generate the complete codebase from the structured description and user i
     ])
     
     # Format and invoke LLM
-    formatted_messages = prompt_template.format_messages(
+    formatted_human = human_prompt.format_messages(
         image_desc=image_desc,
         section_image_desc=section_image_desc or "None provided.",
         vector_context=vector_context or "No past corrections available.",
@@ -138,11 +165,50 @@ Please generate the complete codebase from the structured description and user i
         codegen_suffix=_CODEGEN_HUMAN_SUFFIX,
     )
     
+    formatted_messages = [SystemMessage(content=system_prompt)] + formatted_human
+    
     response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(formatted_messages))
     response_text = extract_text_content(response.content)
     input_tokens, output_tokens = extract_token_usage(response)
-
+    
     files_dict = _parse_files_from_response(response_text)
+
+    # ── Self-Healing validation loop via Shopify theme check ──
+    from services.mcp_validator import run_theme_check, format_offenses
+    
+    attempts = 0
+    max_heal_attempts = 2
+    
+    while attempts < max_heal_attempts:
+        offenses = run_theme_check(files_dict)
+        if not offenses:
+            break
+            
+        attempts += 1
+        print(f"[CODE_GEN] Found {len(offenses)} validation issues. Self-healing attempt {attempts}/{max_heal_attempts}...")
+        
+        # Build correction prompt
+        formatted_error_report = format_offenses(offenses)
+        correction_messages = formatted_messages + [
+            HumanMessage(content=f"""
+The code you generated has the following validation offenses from `shopify theme check` linter:
+
+{formatted_error_report}
+
+Please fix ALL listed offenses. Output the updated code files in their entirety (using the same path code-fences). Maintain the original functionality and fix the syntax or schema errors completely.
+""")
+        ]
+        
+        heal_response = await invoke_with_rate_limit_retry(lambda: llm.ainvoke(correction_messages))
+        heal_text = extract_text_content(heal_response.content)
+        
+        # Track token usage
+        in_t, out_t = extract_token_usage(heal_response)
+        input_tokens += in_t
+        output_tokens += out_t
+        
+        # Overwrite file dict with new healed code
+        files_dict = _parse_files_from_response(heal_text)
 
     has_liquid = any(k.endswith(".liquid") for k in files_dict)
     if not has_liquid:
