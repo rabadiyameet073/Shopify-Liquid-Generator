@@ -1,16 +1,15 @@
-# 🛍️ Shopify Liquid Generator v2.0
+# Shopify Liquid Generator v3.0
 
-> AI-Powered Theme Code Generator — Upload a UI screenshot, chat with the agent, get production-ready Shopify Liquid, CSS, JS & Schema files.
+> AI-Powered Theme Code Generator — Upload a UI screenshot, get production-ready Shopify Liquid via **FastAPI + LangChain + Gemini**. Files live under `Storage/jobs/{job_id}/`.
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 
 - Python 3.11+
 - Node.js 18+
-- PostgreSQL 15+
-- API Keys: OpenAI, Anthropic, Pinecone
-- AWS S3 or Cloudflare R2 bucket
+- PostgreSQL 15+ with [pgvector](https://github.com/pgvector/pgvector) (optional for RAG; generation works without it)
+- **GEMINI_API_KEY** (required)
 
 ### 1. Clone & Configure
 
@@ -20,7 +19,7 @@ cd shopify-liquid-generator
 
 # Copy environment template
 cp .env.example .env
-# → Fill in all API keys and database URL in .env
+# Set GEMINI_API_KEY and DATABASE_URL in .env (see .env.example)
 ```
 
 ### 2. Backend Setup
@@ -42,13 +41,11 @@ pip install -r requirements.txt
 ### 3. Database Setup
 
 ```bash
-# Create PostgreSQL database
-psql -c "CREATE DATABASE liquid_gen;"
-
-# Run migrations
-cd backend
-alembic upgrade head
+# See backend/scripts/init_pgvector.sql
+psql -U postgres -f backend/scripts/init_pgvector.sql
 ```
+
+Set `DATABASE_URL` in `.env`. On first API start, tables are created via SQLAlchemy `create_all` and `CREATE EXTENSION vector` is attempted automatically.
 
 ### 4. Start Backend
 
@@ -72,13 +69,13 @@ npm run dev
 
 ```
 Browser (IDE)                    FastAPI Backend
-┌─────────────────────┐         ┌──────────────────────┐
-│ Left:   Agent Chat  │◄──WS──►│ AI Pipeline           │
-│ Center: Code Editor │◄─REST─►│ ├ GPT-4o Vision       │
-│ Right:  Preview     │         │ ├ Vector DB (RAG)     │
-└─────────────────────┘         │ ├ Claude Code Gen     │
-                                │ └ ZIP + DB Storage    │
-                                └──────────────────────┘
+┌─────────────────────┐         ┌──────────────────────────┐
+│ Left:   Agent Chat  │◄──WS──►│ LangChain AI Pipeline     │
+│ Center: Code Editor │◄─REST─►│ ├ Gemini Vision (image)   │
+│ Right:  Preview     │         │ ├ PGVector RAG            │
+└─────────────────────┘         │ ├ Gemini Pro (code/chat)  │
+                                │ └ Local Storage + Postgres│
+                                └──────────────────────────┘
 ```
 
 ## 🗂️ Project Structure
@@ -122,10 +119,9 @@ See [.env.example](.env.example) for the full list of required variables.
 | Liquid Renderer | LiquidJS |
 | Backend | Python FastAPI |
 | Real-time | WebSockets |
-| Image Analysis | OpenAI GPT-4o Vision |
-| Code Generation | Anthropic Claude |
-| Embeddings | OpenAI text-embedding-3-small |
-| Vector Database | Pinecone / pgvector |
-| File Storage | AWS S3 / Cloudflare R2 |
+| AI (all steps) | Google Gemini via LangChain |
+| Embeddings | Gemini `text-embedding-004` |
+| Vector Database | PostgreSQL + pgvector |
+| File Storage | Local `Storage/jobs/{job_id}/` |
 | Metadata DB | PostgreSQL |
 | Migrations | Alembic |
